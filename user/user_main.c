@@ -16,6 +16,7 @@
 #include "cron/cron.h"
 #include "led.h"
 #include "ac/ac_out.h"
+#include "ac/ac_current.h"
 #include "utils.h"
 #include "user_main.h"
 #include "captdns.h"
@@ -856,6 +857,10 @@ ICACHE_FLASH_ATTR void mqtt_data_cb(uint32_t *args, const char* topic, uint32_t 
 		// found status
 		mqtt_rpc_status(&mqtt_client);
 	}
+	else if (strncmp(function_name, "current", FUNCTIONNAME_L) == 0) {
+		// found current
+		mqtt_rpc_current(&mqtt_client);
+	}
 }
 
 ICACHE_FLASH_ATTR void mqtt_send_wifi_scan_results_cb(const struct bss_info *info) {
@@ -1141,6 +1146,7 @@ ICACHE_FLASH_ATTR void user_init(void) {
 	gpio_init();
 	user_gpio_init();
 	ac_out_init();
+	ac_current_init();
 #ifndef NO_CRON
 	cron_init();
 #endif	// NO_CRON
