@@ -192,6 +192,12 @@ ifeq ($(ENABLE_LED_OPTICAL), 1)
 	CFLAGS += -DENABLE_LED_OPTICAL
 endif
 
+# Option to enable ACS725 AC current sensing and zero-current watchdog
+ifeq ($(CURRENT_SENSE), 1)
+	CFLAGS += -DCURRENT_SENSE
+	LIBS += m
+endif
+
 # various paths from the SDK used in this project
 SDK_LIBDIR	= lib
 SDK_LDDIR	= ld
