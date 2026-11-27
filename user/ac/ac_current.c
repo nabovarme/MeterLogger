@@ -2,28 +2,27 @@
 
 #include <esp8266.h>
 #include <math.h>
+#include <string.h>
 #include "ac/ac_current.h"
 #include "config.h"
 #include "mqtt.h"
 #include "mqtt_rpc.h"
-#include "user_main.h"
 
 // ACS722LLCTR-05AB-T: 264 mV/A * (10k / (22k + 10k)) = 82.5 mV/A
 // ESP8266 ADC: 1000 mV / 1024 counts = 0.9765625 mV/count
 // Counts per Amp = 82.5 / 0.9765625 = 84.48 counts/A
 #define ADC_COUNTS_PER_AMP		84.48f
 #define ADC_SAMPLES_PER_CYCLE	40		// 40 samples * 500 us = 20 ms (1 full 50 Hz cycle)
-#define ADC_RMS_AVERAGES		20		// Average 20 single-cycle RMS measurements over 2 seconds
+#define ADC_RMS_WINDOW_SIZE		20		// Sliding window of 20 single-cycle RMS measurements
 
 extern bool ota_in_progress;
 
 static os_timer_t ac_current_timer;
-static float rms_sum_a = 0.0f;
-static uint32_t sample_cycle_count = 0;
-static float last_rms_a = 0.0f;
-static bool has_valid_rms = false;
+static float rms_window[ADC_RMS_WINDOW_SIZE];
+static float rms_window_sum = 0.0f;
+static uint32_t rms_window_idx = 0;
+static uint32_t rms_window_count = 0;
 
-static uint32_t watchdog_tick_count = 0;
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
 
@@ -58,60 +57,57 @@ static float measure_single_cycle_rms(void) {
 
 ICACHE_FLASH_ATTR
 float ac_current_read_rms(void) {
-	// Return cached 20-cycle averaged RMS if available
-	if (has_valid_rms) {
-		return last_rms_a;
+	if (rms_window_count > 0) {
+		return rms_window_sum / (float)rms_window_count;
 	}
 
-	// Fallback single 20 ms cycle before first 2s window completes
 	return measure_single_cycle_rms();
 }
 
 ICACHE_FLASH_ATTR
 static void ac_current_timer_func(void *arg) {
+	float sample_a;
+	float avg_a;
+
 	if (ota_in_progress) {
 		return;
 	}
 
-	// Compute RMS per 20 ms cycle immediately so phase drift between ticks cannot cancel signal
-	rms_sum_a += measure_single_cycle_rms();
-	sample_cycle_count++;
-
-	if (sample_cycle_count >= ADC_RMS_AVERAGES) {
-		last_rms_a = rms_sum_a / (float)sample_cycle_count;
-		has_valid_rms = true;
-		rms_sum_a = 0.0f;
-		sample_cycle_count = 0;
-	}
-
-	// Evaluate watchdog every 2 seconds (20 * 100 ms)
-	watchdog_tick_count++;
-	if (watchdog_tick_count < AC_CURRENT_WATCHDOG_TICKS) {
-		return;
-	}
-	watchdog_tick_count = 0;
-
-	// Only monitor when thermo output is commanded open
+	// Reset window when thermo output transitions so old off-state samples don't delay detection
 	if (!sys_cfg.ac_thermo_state) {
+		rms_window_sum = 0.0f;
+		rms_window_idx = 0;
+		rms_window_count = 0;
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
 		return;
 	}
 
-	if (!has_valid_rms) {
-		return;
+	sample_a = measure_single_cycle_rms();
+
+	if (rms_window_count == ADC_RMS_WINDOW_SIZE) {
+		rms_window_sum -= rms_window[rms_window_idx];
+	}
+	else {
+		rms_window_count++;
 	}
 
-	if (last_rms_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+	rms_window[rms_window_idx] = sample_a;
+	rms_window_sum += sample_a;
+	rms_window_idx = (rms_window_idx + 1) % ADC_RMS_WINDOW_SIZE;
+
+	avg_a = rms_window_sum / (float)rms_window_count;
+
+	if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
 		zero_current_count++;
 
 		if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
 			zero_current_fault_reported = true;
 #ifdef DEBUG
-			os_printf("WATCHDOG ALERT: Triac open but current is 0 A (%.3f A)!\n", last_rms_a);
+			os_printf("WATCHDOG ALERT: Triac open but current is 0 A (%.3f A)!\n", avg_a);
 #endif
 			if (mqtt_client.pCon != NULL) {
-				mqtt_rpc_current_watchdog(&mqtt_client, last_rms_a);
+				mqtt_rpc_current_watchdog(&mqtt_client, avg_a);
 			}
 		}
 	}
@@ -123,11 +119,10 @@ static void ac_current_timer_func(void *arg) {
 
 ICACHE_FLASH_ATTR
 void ac_current_init(void) {
-	rms_sum_a = 0.0f;
-	sample_cycle_count = 0;
-	last_rms_a = 0.0f;
-	has_valid_rms = false;
-	watchdog_tick_count = 0;
+	memset(rms_window, 0, sizeof(rms_window));
+	rms_window_sum = 0.0f;
+	rms_window_idx = 0;
+	rms_window_count = 0;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
 
