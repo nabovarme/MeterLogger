@@ -15,7 +15,6 @@
 ICACHE_FLASH_ATTR void ac_current_init(void);
 ICACHE_FLASH_ATTR void ac_current_destroy(void);
 ICACHE_FLASH_ATTR float ac_current_read_rms(void);
-ICACHE_FLASH_ATTR bool ac_current_is_any_triac_open(void);
 
 #endif /* CURRENT_SENSE */
 

@@ -50,24 +50,6 @@ float ac_current_read_rms(void) {
 }
 
 ICACHE_FLASH_ATTR
-bool ac_current_is_any_triac_open(void) {
-	// Check hardware GPIO output states for T1 (GPIO14 / OUT1) and T2 (GPIO15 / OUT2)
-	uint32_t gpio_out = GPIO_REG_READ(GPIO_OUT_ADDRESS);
-	bool t1_active = (gpio_out & BIT14) != 0;
-#ifdef THERMO_ON_AC_2
-	bool t2_active = (gpio_out & BIT15) != 0;
-#else
-	bool t2_active = false;
-#endif
-
-	// Also check logical thermo state (handles THERMO_NO vs THERMO_NC)
-	if (sys_cfg.ac_thermo_state || t1_active || t2_active) {
-		return true;
-	}
-	return false;
-}
-
-ICACHE_FLASH_ATTR
 static void ac_current_watchdog_timer_func(void *arg) {
 	float current_a;
 
@@ -75,8 +57,8 @@ static void ac_current_watchdog_timer_func(void *arg) {
 		return;
 	}
 
-	// Only monitor when at least one triac / thermo output is commanded open
-	if (!ac_current_is_any_triac_open()) {
+	// Only monitor when thermo output is commanded open
+	if (!sys_cfg.ac_thermo_state) {
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
 		return;
