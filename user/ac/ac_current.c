@@ -1,9 +1,12 @@
+#ifdef CURRENT_SENSE
+
 #include <esp8266.h>
 #include <math.h>
 #include "ac/ac_current.h"
 #include "config.h"
 #include "mqtt.h"
 #include "mqtt_rpc.h"
+#include "user_main.h"
 
 // ACS725LLCTR-20AB-T: 66 mV/A * (10k / (22k + 10k)) = 20.625 mV/A
 // ESP8266 ADC: 1000 mV / 1024 counts = 0.9765625 mV/count
@@ -115,3 +118,5 @@ ICACHE_FLASH_ATTR
 void ac_current_destroy(void) {
 	os_timer_disarm(&ac_current_watchdog_timer);
 }
+
+#endif /* CURRENT_SENSE */

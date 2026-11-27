@@ -10,7 +10,9 @@
 #include "unix_time.h"
 #include "cron/cron.h"
 #include "ac/ac_out.h"
+#ifdef CURRENT_SENSE
 #include "ac/ac_current.h"
+#endif
 #include "rtc_mem.h"
 #include "utils.h"
 #include "version.h"
@@ -1586,6 +1588,7 @@ void mqtt_rpc_status(MQTT_Client *client) {
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 }
 
+#ifdef CURRENT_SENSE
 ICACHE_FLASH_ATTR
 void mqtt_rpc_current(MQTT_Client *client) {
 	uint8_t cleartext[MQTT_MESSAGE_L];
@@ -1636,6 +1639,7 @@ void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a) {
 	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 }
+#endif	// CURRENT_SENSE
 
 #ifdef ENABLE_LED_OPTICAL
 ICACHE_FLASH_ATTR
