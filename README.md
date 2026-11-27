@@ -93,6 +93,9 @@ Enable exception stack trace dump to flash at address STACK_TRACE_SEC * SPI_FLAS
 DISABLE_LED=1  
 completely disable LED blinking routines and hardware setup while keeping API stub functions intact  
 
+CURRENT_SENSE=1  
+enable ACS725 AC current sensing on ADC and zero-current watchdog monitoring when triacs are open
+
 NO_CRON=1  
 disable cron stuff and save 2688 bytes of RAM. Reconfiguration is needed after changing this  
 
@@ -209,11 +212,11 @@ The firmware relies on a strict dual-ROM partition layout to support rBoot Over-
 | /config/v2/9999999/[unix time]/open                 |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/close                |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/status               |                                                                                                                                                    |
+| /config/v2/9999999/[unix time]/current              | *(requires `CURRENT_SENSE=1`)*                                                                                                                     |
 | /config/v2/9999999/[unix time]/cron                 |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/clear_cron           |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/version              |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/uptime               |                                                                                                                                                    |
-| /config/v2/9999999/[unix time]/vdd                  |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/rssi                 |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/ssid                 |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/scan                 |                                                                                                                                                    |
@@ -242,11 +245,12 @@ The firmware relies on a strict dual-ROM partition layout to support rBoot Over-
 | /ping/v2/9999999/[unix time]                        |                                                                                                                                                    |
 | /version/v2/9999999/[unix time]                     | [sdk version]-[git version]-[lwip version]-[hardware model]                                                                                        |
 | /status/v2/9999999/[unix time]                      | [open\|close]                                                                                                                                      |
+| /current/v2/9999999/[unix time]                     | [measured AC RMS current, e.g. `0.145 A`] *(requires `CURRENT_SENSE=1`)*                                                                           |
+| /current_watchdog/v2/9999999/[unix time]            | error=zero_current&current=[0.000 A]&triac1=[0\|1]&triac2=[0\|1]&thermo=[0\|1] *(automatic alert when triacs are open and current is 0 A)*        |
 | /open_until/v2/9999999/[unix time]                  | [kWh when meter should close]                                                                                                                      |
 | /open_until_delta/v2/9999999/[unix time]            | [kWh when meter should close]                                                                                                                      |
 | /uptime/v2/9999999/[unix time]                      | [uptime in seconds]                                                                                                                                |
 | /stack_trace_result/v2/9999999/[unix time]          | [offset=0&data=Stack%20dump%3A%0A...] URL-escaped block of the recorded stack trace. Returns empty data if end of log is reached.                  |
-| /vdd/v2/9999999/[unix time]                         | [power supply voltage level]                                                                                                                       |
 | /rssi/v2/9999999/[unix time]                        | [rssi of the wifi it is connected to (in dBm, 31 if fail)]                                                                                         |
 | /ssid/v2/9999999/[unix time]                        | [ssid of the wifi it is connected to]                                                                                                              |
 | /set_ssid/v2/9999999/[unix time]                    | [ssid of the wifi it is set to connect to]                                                                                                         |

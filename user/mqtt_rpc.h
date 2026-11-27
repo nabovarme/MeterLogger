@@ -4,7 +4,6 @@
 ICACHE_FLASH_ATTR void mqtt_rpc_ping(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_version(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_uptime(MQTT_Client *client);
-ICACHE_FLASH_ATTR void mqtt_rpc_vdd(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_rssi(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_ssid(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_scan(MQTT_Client *client);

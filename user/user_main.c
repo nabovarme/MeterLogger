@@ -705,10 +705,6 @@ ICACHE_FLASH_ATTR void mqtt_data_cb(uint32_t *args, const char* topic, uint32_t 
 		// found uptime
 		mqtt_rpc_uptime(&mqtt_client);
 	}
-	else if (strncmp(function_name, "vdd", FUNCTIONNAME_L) == 0) {
-		// found vdd - get voltage level
-		mqtt_rpc_vdd(&mqtt_client);
-	}
 	else if (strncmp(function_name, "rssi", FUNCTIONNAME_L) == 0) {
 		// found rssi
 		mqtt_rpc_rssi(&mqtt_client);
