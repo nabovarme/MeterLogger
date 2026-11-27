@@ -11,6 +11,9 @@
 #include "unix_time.h"
 #include "cron/cron.h"
 #include "led.h"
+#ifdef CURRENT_SENSE
+#include "ac/ac_current.h"
+#endif
 #include "watchdog.h"
 #include "tinyprintf.h"
 #include "utils.h"
@@ -260,6 +263,9 @@ void system_restart_defered() {
 	set_my_auto_connect(false);
 	wifi_destroy();
 	led_destroy();	// stop led blinking timers if running
+#ifdef CURRENT_SENSE
+	ac_current_destroy();	// disarm zero-current watchdog timer
+#endif
 #ifndef NO_CRON
 	cron_destroy();
 #endif	// NO_CRON
