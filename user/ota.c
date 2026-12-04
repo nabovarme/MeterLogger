@@ -6,6 +6,7 @@
 #include "tinyprintf.h"
 #include "wifi.h"
 #include "utils.h"
+#include "unix_time.h"
 
 #include <lwip/ip.h>
 #include <lwip/tcp_impl.h>
@@ -28,6 +29,7 @@
 #define MAX_FIRMWARE_SIZE      0x69000 // Maximum safe firmware size
 #define OTA_NETWORK_TIMEOUT_MS 15000   // 15s inactivity timeout
 #define OTA_PROGRESS_INTERVAL_MS 10000  // Report progress every 10 seconds
+#define OTA_DNS_CACHE_TTL_SEC  86400   // 24 hours DNS cache timeout
 
 // Define global lock variable used by config.c
 bool ota_in_progress = false;
@@ -86,6 +88,7 @@ static int ota_port = OTA_DEFAULT_PORT;
 static char cached_ota_host[64] = { 0 };
 static ip_addr_t cached_ota_ip = { 0 };
 static bool has_cached_ota_ip = false;
+static uint64_t cached_ota_ip_timestamp = 0;
 
 static os_timer_t ota_timeout_timer;
 static os_timer_t ota_retry_timer;
@@ -101,6 +104,28 @@ static bool has_sha256_check_2 = false;
 static void ota_trigger_reconnect(ota_retry_reason_t reason);
 static void ota_dns_found_cb(const char *name, ip_addr_t *ipaddr, void *arg);
 static bool ota_incomplete_http_response(void);
+
+ICACHE_FLASH_ATTR
+static bool ota_has_valid_cached_ip(void) {
+	uint64_t now;
+
+	if (!has_cached_ota_ip) {
+		return false;
+	}
+
+	if (strcmp(cached_ota_host, ota_host) != 0) {
+		return false;
+	}
+
+	now = get_uptime();
+	if (now < cached_ota_ip_timestamp ||
+		(now - cached_ota_ip_timestamp) >= OTA_DNS_CACHE_TTL_SEC) {
+		has_cached_ota_ip = false;
+		return false;
+	}
+
+	return true;
+}
 
 /*
  * Compare ASCII text without depending on a locale-aware library.
@@ -513,7 +538,7 @@ static void ota_timeout_timer_cb(void *arg) {
 		ota_tcp_failure_seen = true;
 		ota_trigger_reconnect(OTA_RETRY_FAILURE_INCOMPLETE_HTTP_RESPONSE);
 	} else if (was_waiting_for_dns) {
-		if (has_cached_ota_ip && strcmp(cached_ota_host, ota_host) == 0) {
+		if (ota_has_valid_cached_ip()) {
 			os_timer_setfn(&ota_timeout_timer, (os_timer_func_t *)ota_timeout_timer_cb, NULL);
 			os_timer_arm(&ota_timeout_timer, OTA_NETWORK_TIMEOUT_MS, 0);
 			ota_ip = cached_ota_ip;
@@ -630,7 +655,7 @@ static void ota_retry_timer_cb(void *arg) {
 	os_timer_setfn(&ota_timeout_timer, (os_timer_func_t *)ota_timeout_timer_cb, NULL);
 	os_timer_arm(&ota_timeout_timer, OTA_NETWORK_TIMEOUT_MS, 0);
 
-	if (has_cached_ota_ip && strcmp(cached_ota_host, ota_host) == 0) {
+	if (ota_has_valid_cached_ip()) {
 		ota_dns_pending = false;
 		ota_ip = cached_ota_ip;
 		ota_dns_found_cb(ota_host, &ota_ip, &ota_conn);
@@ -1375,9 +1400,10 @@ static void ota_dns_found_cb(const char *name, ip_addr_t *ipaddr, void *arg) {
 		strncpy(cached_ota_host, ota_host, sizeof(cached_ota_host) - 1);
 		cached_ota_host[sizeof(cached_ota_host) - 1] = '\0';
 		cached_ota_ip = *ipaddr;
+		cached_ota_ip_timestamp = get_uptime();
 		has_cached_ota_ip = true;
 		target_ip = *ipaddr;
-	} else if (has_cached_ota_ip && strcmp(cached_ota_host, ota_host) == 0) {
+	} else if (ota_has_valid_cached_ip()) {
 #ifdef DEBUG
 		os_printf("[OTA] DNS failed, using cached IP for %s\n", ota_host);
 #endif
