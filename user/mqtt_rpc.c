@@ -378,9 +378,9 @@ void mqtt_rpc_set_ap_mesh_pwd(MQTT_Client *client, char *ap_mesh_pwd) {
 
 ICACHE_FLASH_ATTR
 void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
-	char ssid[WIFI_TEST_SSID_MAX_LEN] = {0};
-	char pwd[WIFI_TEST_PWD_MAX_LEN] = {0};
-	char stay_str[WIFI_TEST_STAY_MAX_LEN] = {0};
+	char ssid[WIFI_TEST_SSID_MAX_LEN];
+	char pwd[WIFI_TEST_PWD_MAX_LEN];
+	char stay_str[WIFI_TEST_STAY_MAX_LEN];
 	uint32_t stay_ms = 0;
 	char *str, *key, *val;
 	char *ctx1, *ctx2;
@@ -395,6 +395,14 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 	if (params == NULL) {
 		return;
 	}
+
+	memset(ssid, 0, sizeof(ssid));
+	memset(pwd, 0, sizeof(pwd));
+	memset(stay_str, 0, sizeof(stay_str));
+
+#ifdef DEBUG
+	os_printf("MQTT RPC: test_ssid_pwd raw params='%s'\n", params);
+#endif
 	
 	// Parse input parameters
 	memset(params_copy, 0, sizeof(params_copy));
@@ -405,9 +413,18 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 		val = strtok_r(NULL, "", &ctx2);
 		if (key && val) {
 			query_string_unescape(val);
-			if (strncmp(key, "ssid", WIFI_TEST_SSID_MAX_LEN) == 0) strncpy(ssid, val, WIFI_TEST_SSID_MAX_LEN - 1);
-			if (strncmp(key, "pwd", WIFI_TEST_PWD_MAX_LEN) == 0) strncpy(pwd, val, WIFI_TEST_PWD_MAX_LEN - 1);
-			if (strncmp(key, "stay", WIFI_TEST_STAY_MAX_LEN) == 0) strncpy(stay_str, val, WIFI_TEST_STAY_MAX_LEN - 1);
+			if (strcmp(key, "ssid") == 0) {
+				strncpy(ssid, val, sizeof(ssid) - 1);
+				ssid[sizeof(ssid) - 1] = '\0';
+			}
+			else if (strcmp(key, "pwd") == 0) {
+				strncpy(pwd, val, sizeof(pwd) - 1);
+				pwd[sizeof(pwd) - 1] = '\0';
+			}
+			else if (strcmp(key, "stay") == 0) {
+				strncpy(stay_str, val, sizeof(stay_str) - 1);
+				stay_str[sizeof(stay_str) - 1] = '\0';
+			}
 		}
 		str = strtok_r(NULL, "&", &ctx1);
 	}
@@ -416,7 +433,7 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 	if (strlen(stay_str) > 0) stay_ms = atoi(stay_str) * 1000;
 
 #ifdef DEBUG
-	os_printf("MQTT RPC: Triggering Wi-Fi test for SSID: %s\n", ssid);
+	os_printf("MQTT RPC: Triggering Wi-Fi test for SSID: '%s' PWD: '%s'\n", ssid, pwd);
 #endif
 
 	// --- Send immediate acknowledgement reply echoing exact incoming params ---
@@ -1013,13 +1030,13 @@ void mqtt_rpc_ota_update(MQTT_Client *client, char *params) {
 	target_rom = (current_rom == 0) ? 1 : 0;
 
 	// 3. Parse key-value parameters (url=... & version=... & sha1=... & sha2=...)
+	memset(params_copy, 0, sizeof(params_copy));
 	strncpy(params_copy, params, sizeof(params_copy) - 1);
-	params_copy[sizeof(params_copy) - 1] = '\0';
 
 	str = strtok_r(params_copy, "&", &ctx1);
 	while (str != NULL) {
 		param_key = strtok_r(str, "=", &ctx2);
-		param_val = strtok_r(NULL, "=", &ctx2);
+		param_val = strtok_r(NULL, "", &ctx2);
 		if (param_key && param_val) {
 			if (strcmp(param_key, "url") == 0) {
 				query_string_unescape(param_val);

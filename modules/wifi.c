@@ -1092,11 +1092,13 @@ void wifi_set_fallback_retry_cb(WifiFallbackRetryCallback cb) {
 ICACHE_FLASH_ATTR
 bool wifi_test_ssid_pwd(const char *ssid, const char *pwd, uint32_t stay_time_ms) {
 	struct station_config current_conf;
+	uint32_t hold_ms
+
 	memset(&current_conf, 0, sizeof(struct station_config));
 	wifi_station_get_config(&current_conf);
 
 	// If already testing or connected to this target SSID, update stay duration directly
-	if ((wifi_test_ctx.is_testing || wifi_get_status() == STATION_GOT_IP) &&
+	if ((wifi_test_ctx.is_testing || wifi_station_get_connect_status() == STATION_GOT_IP) &&
 		strncmp((char*)current_conf.ssid, ssid, WIFI_TEST_SSID_MAX_LEN) == 0) {
 
 #ifdef DEBUG
@@ -1106,10 +1108,10 @@ bool wifi_test_ssid_pwd(const char *ssid, const char *pwd, uint32_t stay_time_ms
 
 		// Disarm the active timeout timer
 		os_timer_disarm(&wifi_test_timeout_timer);
-		// If connected, re-arm with the updated stay duration (minimu 5s)
+		// If connected, re-arm with the updated stay duration (minimum 5s)
 
-		if (wifi_get_status() == STATION_GOT_IP) {
-			uint32_t hold_ms = (stay_time_ms > 5000) ? stay_time_ms : 5000;
+		if (wifi_station_get_connect_status() == STATION_GOT_IP) {
+			hold_ms = (stay_time_ms > 5000) ? stay_time_ms : 5000;
 			os_timer_setfn(&wifi_test_timeout_timer, (os_timer_func_t *)wifi_test_timeout_timer_func, NULL);
 			os_timer_arm(&wifi_test_timeout_timer, hold_ms, 0);
 		}
@@ -1124,11 +1126,21 @@ bool wifi_test_ssid_pwd(const char *ssid, const char *pwd, uint32_t stay_time_ms
 	// Stop the background scanner from interfering with our test connection!
 	wifi_stop_scan();
 
-	strncpy(wifi_test_ctx.saved_ssid, (char*)current_conf.ssid, WIFI_TEST_SSID_MAX_LEN);
-	strncpy(wifi_test_ctx.saved_pwd, (char*)current_conf.password, WIFI_TEST_PWD_MAX_LEN);
+	memset(&wifi_test_ctx, 0, sizeof(wifi_test_ctx));
 
-	strncpy(wifi_test_ctx.target_ssid, ssid, WIFI_TEST_SSID_MAX_LEN);
-	strncpy(wifi_test_ctx.target_pwd, pwd, WIFI_TEST_PWD_MAX_LEN);
+	strncpy(wifi_test_ctx.saved_ssid, (char*)current_conf.ssid, sizeof(wifi_test_ctx.saved_ssid) - 1);
+	wifi_test_ctx.saved_ssid[sizeof(wifi_test_ctx.saved_ssid) - 1] = '\0';
+
+	strncpy(wifi_test_ctx.saved_pwd, (char*)current_conf.password, sizeof(wifi_test_ctx.saved_pwd) - 1);
+	wifi_test_ctx.saved_pwd[sizeof(wifi_test_ctx.saved_pwd) - 1] = '\0';
+
+	strncpy(wifi_test_ctx.target_ssid, ssid, sizeof(wifi_test_ctx.target_ssid) - 1);
+	wifi_test_ctx.target_ssid[sizeof(wifi_test_ctx.target_ssid) - 1] = '\0';
+
+	if (pwd != NULL) {
+		strncpy(wifi_test_ctx.target_pwd, pwd, sizeof(wifi_test_ctx.target_pwd) - 1);
+		wifi_test_ctx.target_pwd[sizeof(wifi_test_ctx.target_pwd) - 1] = '\0';
+	}
 
 	wifi_test_ctx.test_result_status = 0; // Default to fail
 	wifi_test_ctx.tested_rssi = 0;
