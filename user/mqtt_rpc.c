@@ -305,7 +305,7 @@ void mqtt_rpc_set_ssid_pwd(MQTT_Client *client, char *ssid_pwd) {
 	
 	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "ssid=");
 	strncpy(mqtt_message, sys_cfg.sta_ssid, MQTT_MESSAGE_L - 1);
-	// escape & and =
+	// escape %, &, and =
 	if (query_string_escape(mqtt_message, MQTT_MESSAGE_L) < 0) {
 		// error
 		return;
@@ -314,7 +314,7 @@ void mqtt_rpc_set_ssid_pwd(MQTT_Client *client, char *ssid_pwd) {
 	strcat(cleartext, "&pwd=");
 
 	strncpy(mqtt_message, sys_cfg.sta_pwd, MQTT_MESSAGE_L - 1);
-	// escape & and =
+	// escape %, &, and =
 	if (query_string_escape(mqtt_message, MQTT_MESSAGE_L) < 0) {
 		// error
 		return;
@@ -384,7 +384,7 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 	uint32_t stay_ms = 0;
 	char *str, *key, *val;
 	char *ctx1, *ctx2;
-	char params_copy[COMMAND_PARAMS_L];
+	char params_copy[MQTT_MESSAGE_L];
 	
 	// Variables for the immediate acknowledgement reply
 	uint8_t cleartext[MQTT_MESSAGE_L];
@@ -397,11 +397,12 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 	}
 	
 	// Parse input parameters
-	strncpy(params_copy, params, COMMAND_PARAMS_L);
+	memset(params_copy, 0, sizeof(params_copy));
+	strncpy(params_copy, params, sizeof(params_copy) - 1);
 	str = strtok_r(params_copy, "&", &ctx1);
 	while (str != NULL) {
 		key = strtok_r(str, "=", &ctx2);
-		val = strtok_r(NULL, "=", &ctx2);
+		val = strtok_r(NULL, "", &ctx2);
 		if (key && val) {
 			query_string_unescape(val);
 			if (strncmp(key, "ssid", WIFI_TEST_SSID_MAX_LEN) == 0) strncpy(ssid, val, WIFI_TEST_SSID_MAX_LEN - 1);
@@ -418,7 +419,7 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 	os_printf("MQTT RPC: Triggering Wi-Fi test for SSID: %s\n", ssid);
 #endif
 
-	// --- Send immediate acknowledgement reply before testing ---
+	// --- Send immediate acknowledgement reply echoing exact incoming params ---
 #ifdef EN61107
 	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/test_ssid_pwd/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
 #else
@@ -426,36 +427,13 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 #endif
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
-	
-	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "ssid=");
-	strncpy(mqtt_message, ssid, MQTT_MESSAGE_L - 1);
-	// escape & and =
-	if (query_string_escape(mqtt_message, MQTT_MESSAGE_L) < 0) {
-		// error
-		return;
-	}
-	strcat(cleartext, mqtt_message);
-	strcat(cleartext, "&pwd=");
-
-	strncpy(mqtt_message, pwd, MQTT_MESSAGE_L - 1);
-	// escape & and =
-	if (query_string_escape(mqtt_message, MQTT_MESSAGE_L) < 0) {
-		// error
-		return;
-	}
-	strcat(cleartext, mqtt_message);
-	
-	// append the stay timer if provided
-	if (strlen(stay_str) > 0) {
-		strcat(cleartext, "&stay=");
-		strcat(cleartext, stay_str);
-	}
+	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "%s", params);
 	
 	// Encrypt and send MQTT acknowledgement
 	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 
-	// Simply call wifi_test_ssid_pwd - idempotency and stay timer extensions are handled inside wifi.c
+	// Pass decoded ssid and pwd to wifi_test_ssid_pwd
 	wifi_test_ssid_pwd(ssid, pwd, stay_ms);
 }
 

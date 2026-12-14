@@ -121,10 +121,10 @@ bool ICACHE_FLASH_ATTR cfg_save_ssid_pwd(char *ssid_pwd, uint16_t *calculated_cr
 	char *query_string_key, *query_string_value;
 	char query_string_key_value[MQTT_MESSAGE_L];
 	char *context_query_string, *context_key_value;
-	char ssid_pwd_copy[COMMAND_PARAMS_L];
+	char ssid_pwd_copy[MQTT_MESSAGE_L];
 
-	strncpy(ssid_pwd_copy, ssid_pwd, COMMAND_PARAMS_L - 1);	// make a copy since strtok_r() changes it
-	ssid_pwd_copy[COMMAND_PARAMS_L - 1] = '\0'; // Ensure NULL-termination
+	memset(ssid_pwd_copy, 0, sizeof(ssid_pwd_copy));
+	strncpy(ssid_pwd_copy, ssid_pwd, sizeof(ssid_pwd_copy) - 1);	// make a copy since strtok_r() changes it
 
 	str = strtok_r(ssid_pwd_copy, "&", &context_query_string);
 	while (str != NULL) {
@@ -132,12 +132,12 @@ bool ICACHE_FLASH_ATTR cfg_save_ssid_pwd(char *ssid_pwd, uint16_t *calculated_cr
 		query_string_key_value[MQTT_MESSAGE_L - 1] = '\0'; // Ensure NULL-termination
 		
 		query_string_key = strtok_r(query_string_key_value, "=", &context_key_value);
-		query_string_value = strtok_r(NULL, "=", &context_key_value);
+		query_string_value = strtok_r(NULL, "", &context_key_value);
 		
 		if (query_string_key != NULL) {
 			if (strncmp(query_string_key, "ssid", MQTT_MESSAGE_L) == 0) {
 				if (query_string_value != NULL) {
-					// un-escape & and =
+					// un-escape %, & and =
 					query_string_unescape(query_string_value);
 					
 					// change sta_ssid, save if different
@@ -162,7 +162,7 @@ bool ICACHE_FLASH_ATTR cfg_save_ssid_pwd(char *ssid_pwd, uint16_t *calculated_cr
 					}
 				}
 				else {
-					// un-escape & and =
+					// un-escape %, & and =
 					query_string_unescape(query_string_value);
 #ifdef DEBUG
 					printf("key: %s value: %s\n", query_string_key, query_string_value);

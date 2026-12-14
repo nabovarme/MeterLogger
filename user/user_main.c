@@ -654,7 +654,8 @@ ICACHE_FLASH_ATTR void mqtt_data_cb(uint32_t *args, const char* topic, uint32_t 
 	}
 
 	// copy message and null terminate
-	if (data_len < MQTT_MESSAGE_L && data_len > 0) {	// don't memcpy 0 bytes or if too large to fit
+	memset(mqtt_message, 0, sizeof(mqtt_message));
+	if (data_len < sizeof(mqtt_message) && data_len > 0) {	// don't memcpy 0 bytes or if too large to fit
 		memcpy(mqtt_message, data, data_len);
 		mqtt_message[data_len] = 0;
 	}
@@ -872,7 +873,6 @@ ICACHE_FLASH_ATTR void mqtt_send_wifi_scan_results_cb(const struct bss_info *inf
 	int mqtt_message_l;
 
 	char ssid_escaped[SSID_ESCAPED_LENGTH + 1];
-	size_t i, j;
 	
 	char auth_mode_string[13];
 	char pairwise_cipher_string[10];
@@ -956,17 +956,11 @@ ICACHE_FLASH_ATTR void mqtt_send_wifi_scan_results_cb(const struct bss_info *inf
 			break;
 	}
 
-	// escape '&' since we are using it as separator
+	// escape '%', '&', and '=' since we are using '&' and '=' as separators
 	memset(ssid_escaped, 0, SSID_ESCAPED_LENGTH + 1);
-	for (i = 0, j = 0; i < strlen(info->ssid); i++) {
-		if (*(info->ssid + i) == '&') {
-			strncpy(ssid_escaped + j, "%26", 3);
-			j += 3;
-		}
-		else {
-			strncpy(ssid_escaped + j, info->ssid + i, 1);
-			j++;
-		}
+	strncpy(ssid_escaped, (const char *)info->ssid, SSID_ESCAPED_LENGTH);
+	if (query_string_escape(ssid_escaped, SSID_ESCAPED_LENGTH + 1) < 0) {
+		return;
 	}
 
 #ifdef DEBUG
