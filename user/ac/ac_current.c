@@ -13,8 +13,13 @@
 // ESP8266 ADC: 1000 mV / 1024 counts = 0.9765625 mV/count
 // Counts per Amp = 82.5 / 0.9765625 = 84.48 counts/A
 #define ADC_COUNTS_PER_AMP		84.48f
-#define ADC_SAMPLES_PER_CYCLE	40		// 40 samples * 500 us = 20 ms (1 full 50 Hz cycle)
+#define ADC_SAMPLES_PER_CYCLE	40		// 40 points across 1 full 50 Hz cycle (20 ms)
+#define ADC_OVERSAMPLES			8		// Burst-average 8 ADC reads per point to suppress RF/ADC noise
 #define ADC_RMS_WINDOW_SIZE		20		// Sliding window of 20 single-cycle RMS measurements
+
+#define MAINS_FREQ_HZ			50.0f
+#define TWO_PI					6.28318530718f
+#define SQRT2					1.41421356237f
 
 extern bool ota_in_progress;
 
@@ -29,30 +34,51 @@ static bool zero_current_fault_reported = false;
 
 ICACHE_FLASH_ATTR
 static float measure_single_cycle_rms(void) {
-	uint16_t samples[ADC_SAMPLES_PER_CYCLE];
-	uint32_t sum = 0;
+	float samples[ADC_SAMPLES_PER_CYCLE];
+	uint32_t timestamps_us[ADC_SAMPLES_PER_CYCLE];
+	float sum = 0.0f;
 	float mean;
-	float sum_sq = 0.0f;
-	float diff;
+	float real_sum = 0.0f;
+	float imag_sum = 0.0f;
+	float t_sec;
+	float theta;
+	float val;
+	float mag_peak_counts;
 	float rms_counts;
-	int i;
+	uint32_t t0_us;
+	uint32_t burst_sum;
+	int i, j;
 
-	// Sample 1 full 50 Hz cycle (20 ms)
+	t0_us = system_get_time();
+
+	// Sample 1 full 50 Hz cycle (20 ms) with 8x burst oversampling and exact timestamps
 	for (i = 0; i < ADC_SAMPLES_PER_CYCLE; i++) {
-		samples[i] = system_adc_read();
+		timestamps_us[i] = system_get_time() - t0_us;
+		burst_sum = 0;
+		for (j = 0; j < ADC_OVERSAMPLES; j++) {
+			burst_sum += system_adc_read();
+		}
+		samples[i] = (float)burst_sum / (float)ADC_OVERSAMPLES;
 		sum += samples[i];
-		os_delay_us(500);
+		os_delay_us(390);
 	}
 
-	// Dynamic DC midpoint eliminates offset drift from 1.65V reference / resistor tolerances
-	mean = (float)sum / (float)ADC_SAMPLES_PER_CYCLE;
+	// Remove DC offset (~512 counts) before 50 Hz correlation
+	mean = sum / (float)ADC_SAMPLES_PER_CYCLE;
 
+	// Single-bin 50 Hz DFT (Goertzel / quadrature correlation) rejects wideband RF/ADC noise
 	for (i = 0; i < ADC_SAMPLES_PER_CYCLE; i++) {
-		diff = (float)samples[i] - mean;
-		sum_sq += diff * diff;
+		t_sec = (float)timestamps_us[i] * 1e-6f;
+		theta = TWO_PI * MAINS_FREQ_HZ * t_sec;
+		val = samples[i] - mean;
+		real_sum += val * cosf(theta);
+		imag_sum += val * sinf(theta);
 	}
 
-	rms_counts = sqrtf(sum_sq / (float)ADC_SAMPLES_PER_CYCLE);
+	// Peak amplitude of the 50 Hz fundamental = (2 / N) * sqrt(Re^2 + Im^2)
+	mag_peak_counts = (2.0f / (float)ADC_SAMPLES_PER_CYCLE) * sqrtf(real_sum * real_sum + imag_sum * imag_sum);
+	rms_counts = mag_peak_counts / SQRT2;
+
 	return rms_counts / ADC_COUNTS_PER_AMP;
 }
 
