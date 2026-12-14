@@ -330,6 +330,11 @@ custom_release:
 	$(Q) sha256sum $(RELEASE_BASE)/$(SERIAL)/$(UNIQUE_DIR)/user1.ota.bin > $(RELEASE_BASE)/$(SERIAL)/$(UNIQUE_DIR)/user1.ota.bin.sha256
 	$(Q) sha256sum $(RELEASE_BASE)/$(SERIAL)/$(UNIQUE_DIR)/user2.ota.bin > $(RELEASE_BASE)/$(SERIAL)/$(UNIQUE_DIR)/user2.ota.bin.sha256
 	$(vecho) "Release packaged in $(RELEASE_BASE)/$(SERIAL)/$(UNIQUE_DIR) successfully."
+	$(Q) if [ -d /firmware ]; then \
+		mkdir -p /firmware/$(SERIAL); \
+		cp -a $(RELEASE_BASE)/$(SERIAL)/$(UNIQUE_DIR) /firmware/$(SERIAL)/; \
+		echo "Release copied to /firmware/$(SERIAL)/$(UNIQUE_DIR)/"; \
+	fi
 	@echo "--------------------------------------------------------------------------------"
 	@echo "OTA Upgrade Notice:"
 	@echo "This firmware can be flashed OTA via MQTT RPC for meter serial: $(SERIAL)"
