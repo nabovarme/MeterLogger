@@ -21,6 +21,14 @@
 #define TWO_PI					6.28318530718f
 #define SQRT2					1.41421356237f
 
+#define AC_MQTT_DISPATCH_DELAY_MS	10
+
+typedef enum {
+	AC_WATCHDOG_EVT_NONE = 0,
+	AC_WATCHDOG_EVT_FAULT,
+	AC_WATCHDOG_EVT_RECOVERED
+} ac_watchdog_event_t;
+
 #ifdef THERMO_NO
 #define AC_THERMO_ENERGIZED		(!sys_cfg.ac_thermo_state)
 #else
@@ -30,6 +38,8 @@
 extern bool ota_in_progress;
 
 static os_timer_t ac_current_timer;
+static os_timer_t ac_current_mqtt_timer;
+
 static float rms_window[ADC_RMS_WINDOW_SIZE];
 static float rms_window_sum = 0.0f;
 static uint32_t rms_window_idx = 0;
@@ -37,6 +47,9 @@ static uint32_t rms_window_count = 0;
 
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
+
+static ac_watchdog_event_t pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
+static float pending_watchdog_current_a = 0.0f;
 
 ICACHE_FLASH_ATTR
 static float measure_single_cycle_rms(void) {
@@ -103,6 +116,43 @@ float ac_current_read_watt(void) {
 }
 
 ICACHE_FLASH_ATTR
+static void ac_current_mqtt_timer_func(void *arg) {
+	ac_watchdog_event_t evt;
+	float current_a;
+
+	if (ota_in_progress) {
+		return;
+	}
+
+	evt = pending_watchdog_event;
+	if (evt == AC_WATCHDOG_EVT_NONE) {
+		return;
+	}
+
+	if (mqtt_client.pCon == NULL || mqtt_client.connState != MQTT_DATA) {
+		return;
+	}
+
+	current_a = pending_watchdog_current_a;
+	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
+
+	if (evt == AC_WATCHDOG_EVT_FAULT) {
+		zero_current_fault_reported = true;
+#ifdef DEBUG
+		os_printf("WATCHDOG ALERT: Actuator energized but current is 0 A (%.3f A)!\n", current_a);
+#endif
+		mqtt_rpc_ac_current_watchdog(&mqtt_client, current_a);
+	}
+	else if (evt == AC_WATCHDOG_EVT_RECOVERED) {
+		zero_current_fault_reported = false;
+#ifdef DEBUG
+		os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", current_a);
+#endif
+		mqtt_rpc_ac_current_watchdog_recovered(&mqtt_client, current_a);
+	}
+}
+
+ICACHE_FLASH_ATTR
 static void ac_current_timer_func(void *arg) {
 	float sample_a;
 	float avg_a;
@@ -113,11 +163,13 @@ static void ac_current_timer_func(void *arg) {
 
 	// Reset window when actuator is de-energized so unpowered samples don't delay detection
 	if (!AC_THERMO_ENERGIZED) {
+		os_timer_disarm(&ac_current_mqtt_timer);
 		rms_window_sum = 0.0f;
 		rms_window_idx = 0;
 		rms_window_count = 0;
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
+		pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 		return;
 	}
 
@@ -140,26 +192,21 @@ static void ac_current_timer_func(void *arg) {
 		zero_current_count++;
 
 		if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
-			if (mqtt_client.pCon != NULL && mqtt_client.connState == MQTT_DATA) {
-				zero_current_fault_reported = true;
-#ifdef DEBUG
-				os_printf("WATCHDOG ALERT: Actuator energized but current is 0 A (%.3f A)!\n", avg_a);
-#endif
-				mqtt_rpc_ac_current_watchdog(&mqtt_client, avg_a);
-			}
+			pending_watchdog_current_a = avg_a;
+			pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
 		}
 	}
 	else {
 		zero_current_count = 0;
 		if (zero_current_fault_reported) {
-			if (mqtt_client.pCon != NULL && mqtt_client.connState == MQTT_DATA) {
-				zero_current_fault_reported = false;
-#ifdef DEBUG
-				os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", avg_a);
-#endif
-				mqtt_rpc_ac_current_watchdog_recovered(&mqtt_client, avg_a);
-			}
+			pending_watchdog_current_a = avg_a;
+			pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
 		}
+	}
+
+	if (pending_watchdog_event != AC_WATCHDOG_EVT_NONE) {
+		os_timer_disarm(&ac_current_mqtt_timer);
+		os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_DISPATCH_DELAY_MS, 0);
 	}
 }
 
@@ -171,6 +218,11 @@ void ac_current_init(void) {
 	rms_window_count = 0;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
+	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
+	pending_watchdog_current_a = 0.0f;
+
+	os_timer_disarm(&ac_current_mqtt_timer);
+	os_timer_setfn(&ac_current_mqtt_timer, (os_timer_func_t *)ac_current_mqtt_timer_func, NULL);
 
 	os_timer_disarm(&ac_current_timer);
 	os_timer_setfn(&ac_current_timer, (os_timer_func_t *)ac_current_timer_func, NULL);
@@ -180,6 +232,8 @@ void ac_current_init(void) {
 ICACHE_FLASH_ATTR
 void ac_current_destroy(void) {
 	os_timer_disarm(&ac_current_timer);
+	os_timer_disarm(&ac_current_mqtt_timer);
+	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 }
 
 #endif /* CURRENT_SENSE */
