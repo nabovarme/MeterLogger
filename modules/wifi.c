@@ -336,6 +336,13 @@ static void wifi_test_start_timer_func(void *arg) {
 
 	wifi_test_ctx._start_time = system_get_time(); // Record exact start time
 	radio_busy_connecting = true;
+#ifdef DEBUG
+	os_printf("[WIFI_TEST] opmode=%d ssid='%s' (len=%d) pwd='%s' (len=%d) bssid_set=%d\n",
+		wifi_get_opmode(),
+		test_conf.ssid, strlen(test_conf.ssid),
+		test_conf.password, strlen(test_conf.password),
+		test_conf.bssid_set);
+#endif
 	wifi_station_connect();
 }
 
