@@ -1566,7 +1566,7 @@ void mqtt_rpc_status(MQTT_Client *client) {
 
 #ifdef CURRENT_SENSE
 ICACHE_FLASH_ATTR
-void mqtt_rpc_current(MQTT_Client *client) {
+void mqtt_rpc_ac_current(MQTT_Client *client) {
 	uint8_t cleartext[MQTT_MESSAGE_L];
 	char mqtt_topic[MQTT_TOPIC_L];
 	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
@@ -1574,9 +1574,9 @@ void mqtt_rpc_current(MQTT_Client *client) {
 	float current_a;
 
 #ifdef EN61107
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/current/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
 #else
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/current/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
 #endif
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
@@ -1590,7 +1590,7 @@ void mqtt_rpc_current(MQTT_Client *client) {
 }
 
 ICACHE_FLASH_ATTR
-void mqtt_rpc_watt(MQTT_Client *client) {
+void mqtt_rpc_ac_power(MQTT_Client *client) {
 	uint8_t cleartext[MQTT_MESSAGE_L];
 	char mqtt_topic[MQTT_TOPIC_L];
 	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
@@ -1598,9 +1598,9 @@ void mqtt_rpc_watt(MQTT_Client *client) {
 	float watt;
 
 #ifdef EN61107
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/watt/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_power/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
 #else
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/watt/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_power/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
 #endif
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));

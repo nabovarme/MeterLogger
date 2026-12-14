@@ -856,11 +856,11 @@ ICACHE_FLASH_ATTR void mqtt_data_cb(uint32_t *args, const char* topic, uint32_t 
 		mqtt_rpc_status(&mqtt_client);
 	}
 #ifdef CURRENT_SENSE
-	else if (strncmp(function_name, "current", FUNCTIONNAME_L) == 0) {
-		mqtt_rpc_current(&mqtt_client);
+	else if (strncmp(function_name, "ac_current", FUNCTIONNAME_L) == 0) {
+		mqtt_rpc_ac_current(&mqtt_client);
 	}
-	else if (strncmp(function_name, "watt", FUNCTIONNAME_L) == 0) {
-		mqtt_rpc_watt(&mqtt_client);
+	else if (strncmp(function_name, "ac_power", FUNCTIONNAME_L) == 0) {
+		mqtt_rpc_ac_power(&mqtt_client);
 	}
 #endif	// CURRENT_SENSE
 }

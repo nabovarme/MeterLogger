@@ -45,8 +45,8 @@ ICACHE_FLASH_ATTR void mqtt_rpc_open_until_delta(MQTT_Client *client, char *valu
 ICACHE_FLASH_ATTR void mqtt_rpc_close(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_status(MQTT_Client *client);
 #ifdef CURRENT_SENSE
-ICACHE_FLASH_ATTR void mqtt_rpc_current(MQTT_Client *client);
-ICACHE_FLASH_ATTR void mqtt_rpc_watt(MQTT_Client *client);
+ICACHE_FLASH_ATTR void mqtt_rpc_ac_current(MQTT_Client *client);
+ICACHE_FLASH_ATTR void mqtt_rpc_ac_power(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a);
 ICACHE_FLASH_ATTR void mqtt_rpc_current_watchdog_recovered(MQTT_Client *client, float current_a);
 #endif	// CURRENT_SENSE
