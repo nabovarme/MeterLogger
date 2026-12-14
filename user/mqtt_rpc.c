@@ -400,10 +400,6 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 	memset(pwd, 0, sizeof(pwd));
 	memset(stay_str, 0, sizeof(stay_str));
 
-#ifdef DEBUG
-	os_printf("MQTT RPC: test_ssid_pwd raw params='%s'\n", params);
-#endif
-	
 	// Parse input parameters
 	memset(params_copy, 0, sizeof(params_copy));
 	strncpy(params_copy, params, sizeof(params_copy) - 1);
@@ -431,10 +427,6 @@ void mqtt_rpc_test_ssid_pwd(MQTT_Client *client, char *params) {
 
 	if (strlen(ssid) == 0) return;
 	if (strlen(stay_str) > 0) stay_ms = atoi(stay_str) * 1000;
-
-#ifdef DEBUG
-	os_printf("MQTT RPC: Triggering Wi-Fi test for SSID: '%s' PWD: '%s'\n", ssid, pwd);
-#endif
 
 	// --- Send immediate acknowledgement reply echoing exact incoming params ---
 #ifdef EN61107
