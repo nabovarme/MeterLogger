@@ -7,6 +7,7 @@
 #include "config.h"
 #include "mqtt.h"
 #include "mqtt_rpc.h"
+#include "user_main.h"
 
 // ACS722LLCTR-05AB-T: 264 mV/A * (10k / (22k + 10k)) = 82.5 mV/A
 // ESP8266 ADC: 1000 mV / 1024 counts = 0.9765625 mV/count
