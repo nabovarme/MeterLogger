@@ -47,6 +47,7 @@ ICACHE_FLASH_ATTR void mqtt_rpc_status(MQTT_Client *client);
 #ifdef CURRENT_SENSE
 ICACHE_FLASH_ATTR void mqtt_rpc_current(MQTT_Client *client);
 ICACHE_FLASH_ATTR void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a);
+ICACHE_FLASH_ATTR void mqtt_rpc_current_watchdog_recovered(MQTT_Client *client, float current_a);
 #endif	// CURRENT_SENSE
 #ifdef ENABLE_LED_OPTICAL
 ICACHE_FLASH_ATTR void mqtt_rpc_optical_log(MQTT_Client *client, const char *text);

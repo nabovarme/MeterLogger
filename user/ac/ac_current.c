@@ -129,18 +129,26 @@ static void ac_current_timer_func(void *arg) {
 		zero_current_count++;
 
 		if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
-			zero_current_fault_reported = true;
-#ifdef DEBUG
-			os_printf("WATCHDOG ALERT: Triac open but current is 0 A (%.3f A)!\n", avg_a);
-#endif
 			if (mqtt_client.pCon != NULL) {
+				zero_current_fault_reported = true;
+#ifdef DEBUG
+				os_printf("WATCHDOG ALERT: Triac open but current is 0 A (%.3f A)!\n", avg_a);
+#endif
 				mqtt_rpc_current_watchdog(&mqtt_client, avg_a);
 			}
 		}
 	}
 	else {
 		zero_current_count = 0;
-		zero_current_fault_reported = false;
+		if (zero_current_fault_reported) {
+			if (mqtt_client.pCon != NULL) {
+				zero_current_fault_reported = false;
+#ifdef DEBUG
+				os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", avg_a);
+#endif
+				mqtt_rpc_current_watchdog_recovered(&mqtt_client, avg_a);
+			}
+		}
 	}
 }
 
