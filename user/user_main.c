@@ -493,6 +493,7 @@ ICACHE_FLASH_ATTR void static wifi_test_report_timer_func(void *arg) {
 	char mqtt_topic[MQTT_TOPIC_L];
 	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
 	char cleartext[MQTT_MESSAGE_L];
+	char ssid_escaped[SSID_ESCAPED_LENGTH + 1];
 	int mqtt_message_l;
 
 #ifdef EN61107
@@ -501,12 +502,18 @@ ICACHE_FLASH_ATTR void static wifi_test_report_timer_func(void *arg) {
 	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/test_ssid_pwd_result/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
 #endif
 
+	memset(ssid_escaped, 0, sizeof(ssid_escaped));
+	strncpy(ssid_escaped, wifi_test_ctx.target_ssid, SSID_ESCAPED_LENGTH);
+	if (query_string_escape(ssid_escaped, sizeof(ssid_escaped)) < 0) {
+		return;
+	}
+
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "status=%s&ssid=%s&rssi=%d&reason=%s&time_ms=%u",
 		wifi_test_ctx.test_result_status ? "ok" : "failed",
-		wifi_test_ctx.target_ssid,
+		ssid_escaped,
 		wifi_test_ctx.tested_rssi,
 		wifi_get_reason_desc(wifi_test_ctx.fail_reason),
 		wifi_test_ctx.attempt_time_ms);
