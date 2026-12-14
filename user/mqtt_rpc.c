@@ -1629,10 +1629,9 @@ void mqtt_rpc_ac_current_watchdog(MQTT_Client *client, float current_a) {
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
-				 "error=zero_current&current=%.3f A&power=%.1f W&thermo=%d",
+				 "error=zero_current&current=%.3f A&power=%.1f W",
 				 current_a,
-				 current_a * AC_NOMINAL_VOLTAGE_V,
-				 sys_cfg.ac_thermo_state);
+				 current_a * AC_NOMINAL_VOLTAGE_V);
 
 	// encrypt and send
 	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
@@ -1655,10 +1654,9 @@ void mqtt_rpc_ac_current_watchdog_recovered(MQTT_Client *client, float current_a
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
-				 "error=ok&current=%.3f A&power=%.1f W&thermo=%d",
+				 "error=ok&current=%.3f A&power=%.1f W",
 				 current_a,
-				 current_a * AC_NOMINAL_VOLTAGE_V,
-				 sys_cfg.ac_thermo_state);
+				 current_a * AC_NOMINAL_VOLTAGE_V);
 
 	// encrypt and send
 	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
