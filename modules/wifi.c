@@ -319,10 +319,13 @@ static void wifi_test_start_timer_func(void *arg) {
 	struct station_config test_conf;
 
 	memset(&test_conf, 0, sizeof(struct station_config));
-	strncpy((char*)test_conf.ssid, wifi_test_ctx.target_ssid, WIFI_TEST_SSID_MAX_LEN);
-	strncpy((char*)test_conf.password, wifi_test_ctx.target_pwd, WIFI_TEST_PWD_MAX_LEN);
+	strncpy(test_conf.ssid, wifi_test_ctx.target_ssid, WIFI_TEST_SSID_MAX_LEN - 1);
+	strncpy(test_conf.password, wifi_test_ctx.target_pwd, WIFI_TEST_PWD_MAX_LEN - 1);
+	test_conf.ssid[WIFI_TEST_SSID_MAX_LEN - 1] = '\0';
+	test_conf.password[WIFI_TEST_PWD_MAX_LEN - 1] = '\0';
 
 	my_auto_connect = false; // Prevent reconnect loops during transition
+	os_timer_disarm(&delayed_reconnect_timer);
 
 	wifi_station_disconnect();
 	wifi_station_set_config_current(&test_conf);
