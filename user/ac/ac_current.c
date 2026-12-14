@@ -21,6 +21,12 @@
 #define TWO_PI					6.28318530718f
 #define SQRT2					1.41421356237f
 
+#ifdef THERMO_NO
+#define AC_THERMO_ENERGIZED		(!sys_cfg.ac_thermo_state)
+#else
+#define AC_THERMO_ENERGIZED		(sys_cfg.ac_thermo_state)
+#endif
+
 extern bool ota_in_progress;
 
 static os_timer_t ac_current_timer;
@@ -105,8 +111,8 @@ static void ac_current_timer_func(void *arg) {
 		return;
 	}
 
-	// Reset window when thermo output transitions so old off-state samples don't delay detection
-	if (!sys_cfg.ac_thermo_state) {
+	// Reset window when actuator is de-energized so unpowered samples don't delay detection
+	if (!AC_THERMO_ENERGIZED) {
 		rms_window_sum = 0.0f;
 		rms_window_idx = 0;
 		rms_window_count = 0;
@@ -137,7 +143,7 @@ static void ac_current_timer_func(void *arg) {
 			if (mqtt_client.pCon != NULL && mqtt_client.connState == MQTT_DATA) {
 				zero_current_fault_reported = true;
 #ifdef DEBUG
-				os_printf("WATCHDOG ALERT: Triac open but current is 0 A (%.3f A)!\n", avg_a);
+				os_printf("WATCHDOG ALERT: Actuator energized but current is 0 A (%.3f A)!\n", avg_a);
 #endif
 				mqtt_rpc_ac_current_watchdog(&mqtt_client, avg_a);
 			}
