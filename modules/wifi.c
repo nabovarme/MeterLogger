@@ -1092,7 +1092,7 @@ void wifi_set_fallback_retry_cb(WifiFallbackRetryCallback cb) {
 ICACHE_FLASH_ATTR
 bool wifi_test_ssid_pwd(const char *ssid, const char *pwd, uint32_t stay_time_ms) {
 	struct station_config current_conf;
-	uint32_t hold_ms
+	uint32_t hold_ms;
 
 	memset(&current_conf, 0, sizeof(struct station_config));
 	wifi_station_get_config(&current_conf);
