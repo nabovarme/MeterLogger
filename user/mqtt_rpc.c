@@ -1590,6 +1590,30 @@ void mqtt_rpc_current(MQTT_Client *client) {
 }
 
 ICACHE_FLASH_ATTR
+void mqtt_rpc_watt(MQTT_Client *client) {
+	uint8_t cleartext[MQTT_MESSAGE_L];
+	char mqtt_topic[MQTT_TOPIC_L];
+	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
+	int mqtt_message_l;
+	float watt;
+
+#ifdef EN61107
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/watt/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
+#else
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/watt/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
+#endif
+	memset(mqtt_message, 0, sizeof(mqtt_message));
+	memset(cleartext, 0, sizeof(cleartext));
+
+	watt = ac_current_read_watt();
+	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L, "%.1f W", watt);
+
+	// encrypt and send
+	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
+	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
+}
+
+ICACHE_FLASH_ATTR
 void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a) {
 	uint8_t cleartext[MQTT_MESSAGE_L];
 	char mqtt_topic[MQTT_TOPIC_L];
@@ -1605,10 +1629,8 @@ void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a) {
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
-				 "error=zero_current&current=%.3f A&triac1=%d&triac2=%d&thermo=%d",
+				 "error=zero_current&current=%.3f A&thermo=%d",
 				 current_a,
-				 (GPIO_REG_READ(GPIO_OUT_ADDRESS) & BIT14) ? 1 : 0,
-				 (GPIO_REG_READ(GPIO_OUT_ADDRESS) & BIT15) ? 1 : 0,
 				 sys_cfg.ac_thermo_state);
 
 	// encrypt and send
@@ -1632,10 +1654,8 @@ void mqtt_rpc_current_watchdog_recovered(MQTT_Client *client, float current_a) {
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
-				 "status=ok&current=%.3f A&triac1=%d&triac2=%d&thermo=%d",
+				 "status=ok&current=%.3f A&thermo=%d",
 				 current_a,
-				 (GPIO_REG_READ(GPIO_OUT_ADDRESS) & BIT14) ? 1 : 0,
-				 (GPIO_REG_READ(GPIO_OUT_ADDRESS) & BIT15) ? 1 : 0,
 				 sys_cfg.ac_thermo_state);
 
 	// encrypt and send

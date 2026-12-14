@@ -857,8 +857,10 @@ ICACHE_FLASH_ATTR void mqtt_data_cb(uint32_t *args, const char* topic, uint32_t 
 	}
 #ifdef CURRENT_SENSE
 	else if (strncmp(function_name, "current", FUNCTIONNAME_L) == 0) {
-		// found current
 		mqtt_rpc_current(&mqtt_client);
+	}
+	else if (strncmp(function_name, "watt", FUNCTIONNAME_L) == 0) {
+		mqtt_rpc_watt(&mqtt_client);
 	}
 #endif	// CURRENT_SENSE
 }

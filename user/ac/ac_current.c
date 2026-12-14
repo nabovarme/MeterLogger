@@ -92,6 +92,11 @@ float ac_current_read_rms(void) {
 }
 
 ICACHE_FLASH_ATTR
+float ac_current_read_watt(void) {
+	return ac_current_read_rms() * AC_NOMINAL_VOLTAGE_V;
+}
+
+ICACHE_FLASH_ATTR
 static void ac_current_timer_func(void *arg) {
 	float sample_a;
 	float avg_a;
