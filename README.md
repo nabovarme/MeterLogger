@@ -212,7 +212,8 @@ The firmware relies on a strict dual-ROM partition layout to support rBoot Over-
 | /config/v2/9999999/[unix time]/open                 |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/close                |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/status               |                                                                                                                                                    |
-| /config/v2/9999999/[unix time]/current              | *(requires `CURRENT_SENSE=1`)*                                                                                                                     |
+| /config/v2/9999999/[unix time]/ac_current           | *(requires `CURRENT_SENSE=1`)*                                                                                                                     |
+| /config/v2/9999999/[unix time]/ac_power             | *(requires `CURRENT_SENSE=1`)*                                                                                                                     |
 | /config/v2/9999999/[unix time]/cron                 |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/clear_cron           |                                                                                                                                                    |
 | /config/v2/9999999/[unix time]/version              |                                                                                                                                                    |
@@ -245,8 +246,9 @@ The firmware relies on a strict dual-ROM partition layout to support rBoot Over-
 | /ping/v2/9999999/[unix time]                        |                                                                                                                                                    |
 | /version/v2/9999999/[unix time]                     | [sdk version]-[git version]-[lwip version]-[hardware model]                                                                                        |
 | /status/v2/9999999/[unix time]                      | [open\|close]                                                                                                                                      |
-| /current/v2/9999999/[unix time]                     | [measured AC RMS current, e.g. `0.145 A`] *(requires `CURRENT_SENSE=1`)*                                                                           |
-| /current_watchdog/v2/9999999/[unix time]            | error=zero_current&current=[0.000 A]&triac1=[0\|1]&triac2=[0\|1]&thermo=[0\|1] *(automatic alert when triacs are open and current is 0 A)*        |
+| /ac_current/v2/9999999/[unix time]                  | [measured 50 Hz AC RMS current, e.g. `0.009 A`] *(requires `CURRENT_SENSE=1`)*                                                                     |
+| /ac_power/v2/9999999/[unix time]                    | [calculated AC power at 230 V nominal, e.g. `2.1 W`] *(requires `CURRENT_SENSE=1`)*                                                                |
+| /ac_current_watchdog/v2/9999999/[unix time]         | `error=zero_current&current=[0.002 A]&thermo=[0\|1]` on open-load/blown-fuse fault; `status=ok&current=[0.009 A]&thermo=[0\|1]` on recovery *(requires `CURRENT_SENSE=1`)* |
 | /open_until/v2/9999999/[unix time]                  | [kWh when meter should close]                                                                                                                      |
 | /open_until_delta/v2/9999999/[unix time]            | [kWh when meter should close]                                                                                                                      |
 | /uptime/v2/9999999/[unix time]                      | [uptime in seconds]                                                                                                                                |

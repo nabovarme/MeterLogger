@@ -1614,16 +1614,16 @@ void mqtt_rpc_ac_power(MQTT_Client *client) {
 }
 
 ICACHE_FLASH_ATTR
-void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a) {
+void mqtt_rpc_ac_current_watchdog(MQTT_Client *client, float current_a) {
 	uint8_t cleartext[MQTT_MESSAGE_L];
 	char mqtt_topic[MQTT_TOPIC_L];
 	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
 	int mqtt_message_l;
 
 #ifdef EN61107
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/current_watchdog/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current_watchdog/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
 #else
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/current_watchdog/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current_watchdog/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
 #endif
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
@@ -1639,16 +1639,16 @@ void mqtt_rpc_current_watchdog(MQTT_Client *client, float current_a) {
 }
 
 ICACHE_FLASH_ATTR
-void mqtt_rpc_current_watchdog_recovered(MQTT_Client *client, float current_a) {
+void mqtt_rpc_ac_current_watchdog_recovered(MQTT_Client *client, float current_a) {
 	uint8_t cleartext[MQTT_MESSAGE_L];
 	char mqtt_topic[MQTT_TOPIC_L];
 	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
 	int mqtt_message_l;
 
 #ifdef EN61107
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/current_watchdog/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current_watchdog/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
 #else
-	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/current_watchdog/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current_watchdog/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
 #endif
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));

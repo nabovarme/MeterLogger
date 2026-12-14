@@ -139,7 +139,7 @@ static void ac_current_timer_func(void *arg) {
 #ifdef DEBUG
 				os_printf("WATCHDOG ALERT: Triac open but current is 0 A (%.3f A)!\n", avg_a);
 #endif
-				mqtt_rpc_current_watchdog(&mqtt_client, avg_a);
+				mqtt_rpc_ac_current_watchdog(&mqtt_client, avg_a);
 			}
 		}
 	}
@@ -151,7 +151,7 @@ static void ac_current_timer_func(void *arg) {
 #ifdef DEBUG
 				os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", avg_a);
 #endif
-				mqtt_rpc_current_watchdog_recovered(&mqtt_client, avg_a);
+				mqtt_rpc_ac_current_watchdog_recovered(&mqtt_client, avg_a);
 			}
 		}
 	}
