@@ -1629,8 +1629,9 @@ void mqtt_rpc_ac_current_watchdog(MQTT_Client *client, float current_a) {
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
-				 "error=zero_current&current=%.3f A&thermo=%d",
+				 "error=zero_current&current=%.3f A&power=%.1f W&thermo=%d",
 				 current_a,
+				 current_a * AC_NOMINAL_VOLTAGE_V,
 				 sys_cfg.ac_thermo_state);
 
 	// encrypt and send
@@ -1654,8 +1655,9 @@ void mqtt_rpc_ac_current_watchdog_recovered(MQTT_Client *client, float current_a
 	memset(cleartext, 0, sizeof(cleartext));
 
 	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
-				 "status=ok&current=%.3f A&thermo=%d",
+				 "error=ok&current=%.3f A&power=%.1f W&thermo=%d",
 				 current_a,
+				 current_a * AC_NOMINAL_VOLTAGE_V,
 				 sys_cfg.ac_thermo_state);
 
 	// encrypt and send
