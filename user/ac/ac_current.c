@@ -2,6 +2,7 @@
 
 #include <esp8266.h>
 #include <math.h>
+#include <string.h>
 #include "ac/ac_current.h"
 #include "config.h"
 #include "mqtt.h"
@@ -14,6 +15,7 @@
 #define ADC_COUNTS_PER_AMP		84.48f
 #define ADC_SAMPLES_PER_CYCLE	40		// 40 points across 1 full 50 Hz cycle (20 ms)
 #define ADC_OVERSAMPLES			8		// Burst-average 8 ADC reads per point to suppress RF/ADC noise
+#define ADC_RMS_WINDOW_SIZE		20		// Sliding window of 20 single-cycle RMS measurements
 
 #define MAINS_FREQ_HZ			50.0f
 #define TWO_PI					6.28318530718f
@@ -28,8 +30,10 @@
 extern bool ota_in_progress;
 
 static os_timer_t ac_current_timer;
-static float last_rms_a = 0.0f;
-static bool has_valid_sample = false;
+static float rms_window[ADC_RMS_WINDOW_SIZE];
+static float rms_window_sum = 0.0f;
+static uint32_t rms_window_idx = 0;
+static uint32_t rms_window_count = 0;
 
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
@@ -86,8 +90,8 @@ static float measure_single_cycle_rms(void) {
 
 ICACHE_FLASH_ATTR
 float ac_current_read_rms(void) {
-	if (has_valid_sample) {
-		return last_rms_a;
+	if (rms_window_count > 0) {
+		return rms_window_sum / (float)rms_window_count;
 	}
 
 	return measure_single_cycle_rms();
@@ -101,34 +105,47 @@ float ac_current_read_watt(void) {
 ICACHE_FLASH_ATTR
 static void ac_current_timer_func(void *arg) {
 	float sample_a;
+	float avg_a;
 
 	if (ota_in_progress) {
 		return;
 	}
 
-	// Reset watchdog state when actuator is de-energized
+	// Reset window when actuator is de-energized so unpowered samples don't delay detection
 	if (!AC_THERMO_ENERGIZED) {
-		last_rms_a = 0.0f;
-		has_valid_sample = false;
+		rms_window_sum = 0.0f;
+		rms_window_idx = 0;
+		rms_window_count = 0;
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
 		return;
 	}
 
 	sample_a = measure_single_cycle_rms();
-	last_rms_a = sample_a;
-	has_valid_sample = true;
 
-	if (sample_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+	if (rms_window_count == ADC_RMS_WINDOW_SIZE) {
+		rms_window_sum -= rms_window[rms_window_idx];
+	}
+	else {
+		rms_window_count++;
+	}
+
+	rms_window[rms_window_idx] = sample_a;
+	rms_window_sum += sample_a;
+	rms_window_idx = (rms_window_idx + 1) % ADC_RMS_WINDOW_SIZE;
+
+	avg_a = rms_window_sum / (float)rms_window_count;
+
+	if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
 		zero_current_count++;
 
 		if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
 			if (mqtt_client.pCon != NULL && mqtt_client.connState == MQTT_DATA) {
 				zero_current_fault_reported = true;
 #ifdef DEBUG
-				os_printf("WATCHDOG ALERT: Actuator energized but current is 0 A (%.3f A)!\n", sample_a);
+				os_printf("WATCHDOG ALERT: Actuator energized but current is 0 A (%.3f A)!\n", avg_a);
 #endif
-				mqtt_rpc_ac_current_watchdog(&mqtt_client, sample_a);
+				mqtt_rpc_ac_current_watchdog(&mqtt_client, avg_a);
 			}
 		}
 	}
@@ -138,9 +155,9 @@ static void ac_current_timer_func(void *arg) {
 			if (mqtt_client.pCon != NULL && mqtt_client.connState == MQTT_DATA) {
 				zero_current_fault_reported = false;
 #ifdef DEBUG
-				os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", sample_a);
+				os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", avg_a);
 #endif
-				mqtt_rpc_ac_current_watchdog_recovered(&mqtt_client, sample_a);
+				mqtt_rpc_ac_current_watchdog_recovered(&mqtt_client, avg_a);
 			}
 		}
 	}
@@ -148,8 +165,10 @@ static void ac_current_timer_func(void *arg) {
 
 ICACHE_FLASH_ATTR
 void ac_current_init(void) {
-	last_rms_a = 0.0f;
-	has_valid_sample = false;
+	memset(rms_window, 0, sizeof(rms_window));
+	rms_window_sum = 0.0f;
+	rms_window_idx = 0;
+	rms_window_count = 0;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
 
