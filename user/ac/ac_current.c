@@ -30,6 +30,11 @@ typedef enum {
 	AC_WATCHDOG_EVT_RECOVERED
 } ac_watchdog_event_t;
 
+typedef enum {
+	AC_CAL_IDLE = 0,
+	AC_CAL_RUNNING
+} ac_cal_state_t;
+
 #ifdef THERMO_NO
 #define AC_THERMO_ENERGIZED		(!sys_cfg.ac_thermo_state)
 #else
@@ -50,6 +55,11 @@ static float baseline_current_a = 0.0f;
 static bool pending_baseline_report = false;
 static uint32_t seconds_since_cal = 0;
 static uint32_t next_recal_interval_sec = AC_BASELINE_DAY_SEC;
+
+static ac_cal_state_t cal_state = AC_CAL_IDLE;
+static float cal_acc = 0.0f;
+static uint32_t cal_sample_count = 0;
+static bool cal_queue_mqtt_report = false;
 
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
@@ -121,47 +131,68 @@ static float apply_baseline_compensation(float raw_current_a) {
 }
 
 ICACHE_FLASH_ATTR
-static void ac_current_calibrate_baseline(bool queue_mqtt_report) {
-	float acc = 0.0f;
-	int k;
+static float read_compensated_cycle_rms(void) {
+	return apply_baseline_compensation(measure_single_cycle_rms());
+}
 
+ICACHE_FLASH_ATTR
+static void ac_current_start_calibration(bool queue_mqtt_report) {
 	if (ota_in_progress) {
 		return;
 	}
 
-	// Put thermo outputs into de-energized state via ac_out helpers so baseline is unloaded
-	ac_thermo_set_deenergized();
+	cal_state = AC_CAL_RUNNING;
+	cal_acc = 0.0f;
+	cal_sample_count = 0;
+	cal_queue_mqtt_report = queue_mqtt_report;
 
-	for (k = 0; k < AC_BASELINE_CAL_SAMPLES; k++) {
-		acc += measure_single_cycle_rms();
-		os_delay_us(5000);
-	}
-
-	ac_thermo_restore_state();
-
-	baseline_current_a = acc / (float)AC_BASELINE_CAL_SAMPLES;
-	seconds_since_cal = 0;
-	next_recal_interval_sec = pick_random_daily_interval_sec();
-
-	// Reset sliding window and watchdog counters against the new baseline
+	// Reset sliding window and watchdog counters while calibrating
 	memset(rms_window, 0, sizeof(rms_window));
 	rms_window_sum = 0.0f;
 	rms_window_idx = 0;
 	rms_window_count = 0;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
+	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
+
+	// Put thermo outputs into de-energized state via ac_out helpers so baseline is unloaded
+	ac_thermo_set_deenergized();
+}
+
+ICACHE_FLASH_ATTR
+static void ac_current_step_calibration(void) {
+	if (ota_in_progress) {
+		cal_state = AC_CAL_IDLE;
+		ac_thermo_restore_state();
+		return;
+	}
+
+	cal_acc += measure_single_cycle_rms();
+	cal_sample_count++;
+
+	if (cal_sample_count >= AC_BASELINE_CAL_SAMPLES) {
+		baseline_current_a = cal_acc / (float)AC_BASELINE_CAL_SAMPLES;
+		seconds_since_cal = 0;
+		next_recal_interval_sec = pick_random_daily_interval_sec();
+		cal_state = AC_CAL_IDLE;
+		cal_acc = 0.0f;
+		cal_sample_count = 0;
+
+		ac_thermo_restore_state();
 
 #ifdef DEBUG
-	os_printf("AC baseline calibrated: %.4f A (%.2f W), next in %u s\n",
-		baseline_current_a,
-		baseline_current_a * AC_NOMINAL_VOLTAGE_V,
-		(unsigned int)next_recal_interval_sec);
+		os_printf("AC baseline calibrated: %.4f A (%.2f W), next in %u s\n",
+			baseline_current_a,
+			baseline_current_a * AC_NOMINAL_VOLTAGE_V,
+			(unsigned int)next_recal_interval_sec);
 #endif
 
-	if (queue_mqtt_report) {
-		pending_baseline_report = true;
-		os_timer_disarm(&ac_current_mqtt_timer);
-		os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_DISPATCH_DELAY_MS, 0);
+		if (cal_queue_mqtt_report) {
+			cal_queue_mqtt_report = false;
+			pending_baseline_report = true;
+			os_timer_disarm(&ac_current_mqtt_timer);
+			os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_DISPATCH_DELAY_MS, 0);
+		}
 	}
 }
 
@@ -171,7 +202,7 @@ float ac_current_read_rms(void) {
 		return rms_window_sum / (float)rms_window_count;
 	}
 
-	return apply_baseline_compensation(measure_single_cycle_rms());
+	return read_compensated_cycle_rms();
 }
 
 ICACHE_FLASH_ATTR
@@ -231,6 +262,22 @@ static void ac_current_timer_func(void *arg) {
 	float avg_a;
 
 	if (ota_in_progress) {
+		if (cal_state == AC_CAL_RUNNING) {
+			cal_state = AC_CAL_IDLE;
+			ac_thermo_restore_state();
+		}
+		return;
+	}
+
+	if (cal_state == AC_CAL_RUNNING) {
+		ac_current_step_calibration();
+		return;
+	}
+
+	seconds_since_cal += (AC_CURRENT_SAMPLE_INTERVAL_MS / 1000);
+	if (seconds_since_cal >= next_recal_interval_sec) {
+		ac_current_start_calibration(true);
+		ac_current_step_calibration();
 		return;
 	}
 
@@ -243,15 +290,10 @@ static void ac_current_timer_func(void *arg) {
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
 		pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
-
-		seconds_since_cal += (AC_CURRENT_SAMPLE_INTERVAL_MS / 1000);
-		if (seconds_since_cal >= next_recal_interval_sec) {
-			ac_current_calibrate_baseline(true);
-		}
 		return;
 	}
 
-	sample_a = apply_baseline_compensation(measure_single_cycle_rms());
+	sample_a = read_compensated_cycle_rms();
 
 	if (rms_window_count == ADC_RMS_WINDOW_SIZE) {
 		rms_window_sum -= rms_window[rms_window_idx];
@@ -298,6 +340,10 @@ void ac_current_init(void) {
 	pending_baseline_report = false;
 	seconds_since_cal = 0;
 	next_recal_interval_sec = pick_random_daily_interval_sec();
+	cal_state = AC_CAL_IDLE;
+	cal_acc = 0.0f;
+	cal_sample_count = 0;
+	cal_queue_mqtt_report = false;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
@@ -306,15 +352,19 @@ void ac_current_init(void) {
 	os_timer_disarm(&ac_current_mqtt_timer);
 	os_timer_setfn(&ac_current_mqtt_timer, (os_timer_func_t *)ac_current_mqtt_timer_func, NULL);
 
-	ac_current_calibrate_baseline(true);
-
 	os_timer_disarm(&ac_current_timer);
 	os_timer_setfn(&ac_current_timer, (os_timer_func_t *)ac_current_timer_func, NULL);
 	os_timer_arm(&ac_current_timer, AC_CURRENT_SAMPLE_INTERVAL_MS, 1);
+
+	ac_current_start_calibration(true);
 }
 
 ICACHE_FLASH_ATTR
 void ac_current_destroy(void) {
+	if (cal_state == AC_CAL_RUNNING) {
+		cal_state = AC_CAL_IDLE;
+		ac_thermo_restore_state();
+	}
 	os_timer_disarm(&ac_current_timer);
 	os_timer_disarm(&ac_current_mqtt_timer);
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
