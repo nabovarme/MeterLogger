@@ -1569,10 +1569,10 @@ void mqtt_rpc_ac_current(MQTT_Client *client) {
 	memset(cleartext, 0, sizeof(cleartext));
 
 	current_a = ac_current_read_rms();
-	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L, "%.3f A", current_a);
+	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "%.3f A", current_a);
 
 	// encrypt and send
-	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
+	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 }
 
@@ -1593,10 +1593,10 @@ void mqtt_rpc_ac_power(MQTT_Client *client) {
 	memset(cleartext, 0, sizeof(cleartext));
 
 	watt = ac_current_read_watt();
-	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L, "%.1f W", watt);
+	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "%.1f W", watt);
 
 	// encrypt and send
-	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
+	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 }
 
@@ -1615,13 +1615,13 @@ void mqtt_rpc_ac_current_watchdog(MQTT_Client *client, float current_a) {
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
 
-	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
+	tfp_snprintf(cleartext, MQTT_MESSAGE_L,
 				 "error=zero_current&current=%.3f A&power=%.1f W",
 				 current_a,
 				 current_a * AC_NOMINAL_VOLTAGE_V);
 
 	// encrypt and send
-	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
+	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 }
 
@@ -1640,13 +1640,41 @@ void mqtt_rpc_ac_current_watchdog_recovered(MQTT_Client *client, float current_a
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
 
-	tfp_snprintf((char *)cleartext, MQTT_MESSAGE_L,
+	tfp_snprintf(cleartext, MQTT_MESSAGE_L,
 				 "error=ok&current=%.3f A&power=%.1f W",
 				 current_a,
 				 current_a * AC_NOMINAL_VOLTAGE_V);
 
 	// encrypt and send
-	mqtt_message_l = encrypt_aes_hmac_combined((uint8_t *)mqtt_message, (uint8_t *)mqtt_topic, strlen(mqtt_topic), cleartext, strlen((char *)cleartext) + 1);
+	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
+	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
+}
+
+ICACHE_FLASH_ATTR
+void mqtt_rpc_ac_current_baseline(MQTT_Client *client, float baseline_a) {
+	uint8_t cleartext[MQTT_MESSAGE_L];
+	char mqtt_topic[MQTT_TOPIC_L];
+	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
+	int mqtt_message_l;
+
+	if (client == NULL || client->pCon == NULL || client->mqtt_state.work_buffer == NULL) {
+		return;
+	}
+
+#ifdef EN61107
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current_baseline/v2/%07u/%llu", en61107_get_received_serial(), get_unix_time());
+#else
+	tfp_snprintf(mqtt_topic, MQTT_TOPIC_L, "/ac_current_baseline/v2/%07u/%llu", kmp_get_received_serial(), get_unix_time());
+#endif
+	memset(mqtt_message, 0, sizeof(mqtt_message));
+	memset(cleartext, 0, sizeof(cleartext));
+
+	tfp_snprintf(cleartext, MQTT_MESSAGE_L,
+				 "current=%.4f A&power=%.2f W",
+				 baseline_a,
+				 baseline_a * AC_NOMINAL_VOLTAGE_V);
+
+	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
 	MQTT_Publish(client, mqtt_topic, mqtt_message, mqtt_message_l, 2, 0);	// QoS level 2
 }
 #endif	// CURRENT_SENSE

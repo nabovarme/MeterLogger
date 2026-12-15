@@ -4,6 +4,7 @@
 #include <math.h>
 #include <string.h>
 #include "ac/ac_current.h"
+#include "ac/ac_out.h"
 #include "config.h"
 #include "mqtt.h"
 #include "mqtt_rpc.h"
@@ -45,11 +46,23 @@ static float rms_window_sum = 0.0f;
 static uint32_t rms_window_idx = 0;
 static uint32_t rms_window_count = 0;
 
+static float baseline_current_a = 0.0f;
+static bool pending_baseline_report = false;
+static uint32_t seconds_since_cal = 0;
+static uint32_t next_recal_interval_sec = AC_BASELINE_DAY_SEC;
+
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
 
 static ac_watchdog_event_t pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 static float pending_watchdog_current_a = 0.0f;
+
+ICACHE_FLASH_ATTR
+static uint32_t pick_random_daily_interval_sec(void) {
+	uint32_t rnd = 0;
+	os_get_random((unsigned char *)&rnd, sizeof(rnd));
+	return AC_BASELINE_MIN_INTERVAL_SEC + (rnd % (AC_BASELINE_JITTER_MAX_SEC + 1U));
+}
 
 ICACHE_FLASH_ATTR
 static float measure_single_cycle_rms(void) {
@@ -102,12 +115,63 @@ static float measure_single_cycle_rms(void) {
 }
 
 ICACHE_FLASH_ATTR
+static float apply_baseline_compensation(float raw_current_a) {
+	float net_a = raw_current_a - baseline_current_a;
+	return (net_a > 0.0f) ? net_a : 0.0f;
+}
+
+ICACHE_FLASH_ATTR
+static void ac_current_calibrate_baseline(bool queue_mqtt_report) {
+	float acc = 0.0f;
+	int k;
+
+	if (ota_in_progress) {
+		return;
+	}
+
+	// Put thermo outputs into de-energized state via ac_out helpers so baseline is unloaded
+	ac_thermo_set_deenergized();
+
+	for (k = 0; k < AC_BASELINE_CAL_SAMPLES; k++) {
+		acc += measure_single_cycle_rms();
+		os_delay_us(5000);
+	}
+
+	ac_thermo_restore_state();
+
+	baseline_current_a = acc / (float)AC_BASELINE_CAL_SAMPLES;
+	seconds_since_cal = 0;
+	next_recal_interval_sec = pick_random_daily_interval_sec();
+
+	// Reset sliding window and watchdog counters against the new baseline
+	memset(rms_window, 0, sizeof(rms_window));
+	rms_window_sum = 0.0f;
+	rms_window_idx = 0;
+	rms_window_count = 0;
+	zero_current_count = 0;
+	zero_current_fault_reported = false;
+
+#ifdef DEBUG
+	os_printf("AC baseline calibrated: %.4f A (%.2f W), next in %u s\n",
+		baseline_current_a,
+		baseline_current_a * AC_NOMINAL_VOLTAGE_V,
+		(unsigned int)next_recal_interval_sec);
+#endif
+
+	if (queue_mqtt_report) {
+		pending_baseline_report = true;
+		os_timer_disarm(&ac_current_mqtt_timer);
+		os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_DISPATCH_DELAY_MS, 0);
+	}
+}
+
+ICACHE_FLASH_ATTR
 float ac_current_read_rms(void) {
 	if (rms_window_count > 0) {
 		return rms_window_sum / (float)rms_window_count;
 	}
 
-	return measure_single_cycle_rms();
+	return apply_baseline_compensation(measure_single_cycle_rms());
 }
 
 ICACHE_FLASH_ATTR
@@ -124,12 +188,21 @@ static void ac_current_mqtt_timer_func(void *arg) {
 		return;
 	}
 
-	evt = pending_watchdog_event;
-	if (evt == AC_WATCHDOG_EVT_NONE) {
+	if (mqtt_client.pCon == NULL || mqtt_client.connState != MQTT_DATA) {
 		return;
 	}
 
-	if (mqtt_client.pCon == NULL || mqtt_client.connState != MQTT_DATA) {
+	if (pending_baseline_report) {
+		pending_baseline_report = false;
+#ifdef DEBUG
+		os_printf("AC baseline reported via MQTT: %.4f A (%.2f W)\n",
+			baseline_current_a, baseline_current_a * AC_NOMINAL_VOLTAGE_V);
+#endif
+		mqtt_rpc_ac_current_baseline(&mqtt_client, baseline_current_a);
+	}
+
+	evt = pending_watchdog_event;
+	if (evt == AC_WATCHDOG_EVT_NONE) {
 		return;
 	}
 
@@ -170,10 +243,15 @@ static void ac_current_timer_func(void *arg) {
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
 		pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
+
+		seconds_since_cal += (AC_CURRENT_SAMPLE_INTERVAL_MS / 1000);
+		if (seconds_since_cal >= next_recal_interval_sec) {
+			ac_current_calibrate_baseline(true);
+		}
 		return;
 	}
 
-	sample_a = measure_single_cycle_rms();
+	sample_a = apply_baseline_compensation(measure_single_cycle_rms());
 
 	if (rms_window_count == ADC_RMS_WINDOW_SIZE) {
 		rms_window_sum -= rms_window[rms_window_idx];
@@ -204,7 +282,7 @@ static void ac_current_timer_func(void *arg) {
 		}
 	}
 
-	if (pending_watchdog_event != AC_WATCHDOG_EVT_NONE) {
+	if (pending_watchdog_event != AC_WATCHDOG_EVT_NONE || pending_baseline_report) {
 		os_timer_disarm(&ac_current_mqtt_timer);
 		os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_DISPATCH_DELAY_MS, 0);
 	}
@@ -216,6 +294,10 @@ void ac_current_init(void) {
 	rms_window_sum = 0.0f;
 	rms_window_idx = 0;
 	rms_window_count = 0;
+	baseline_current_a = 0.0f;
+	pending_baseline_report = false;
+	seconds_since_cal = 0;
+	next_recal_interval_sec = pick_random_daily_interval_sec();
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
@@ -223,6 +305,8 @@ void ac_current_init(void) {
 
 	os_timer_disarm(&ac_current_mqtt_timer);
 	os_timer_setfn(&ac_current_mqtt_timer, (os_timer_func_t *)ac_current_mqtt_timer_func, NULL);
+
+	ac_current_calibrate_baseline(true);
 
 	os_timer_disarm(&ac_current_timer);
 	os_timer_setfn(&ac_current_timer, (os_timer_func_t *)ac_current_timer_func, NULL);
@@ -234,6 +318,7 @@ void ac_current_destroy(void) {
 	os_timer_disarm(&ac_current_timer);
 	os_timer_disarm(&ac_current_mqtt_timer);
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
+	pending_baseline_report = false;
 }
 
 #endif /* CURRENT_SENSE */
