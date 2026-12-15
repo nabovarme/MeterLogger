@@ -13,5 +13,6 @@ ICACHE_FLASH_ATTR size_t spi_flash_size();
 ICACHE_FLASH_ATTR void system_restart_defered();
 ICACHE_FLASH_ATTR int hex_char_to_val(char c);
 ICACHE_FLASH_ATTR bool hex_to_bytes(const char *hex, uint8_t *bytes, size_t len);
+ICACHE_FLASH_ATTR float clamp_positive_float(float val);
 
 #endif /* UTILS_H_ */

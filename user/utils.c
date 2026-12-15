@@ -347,3 +347,11 @@ bool hex_to_bytes(const char *hex, uint8_t *bytes, size_t len) {
 
 	return true;
 }
+
+ICACHE_FLASH_ATTR
+float clamp_positive_float(float val) {
+	if (!(val > 0.0f)) {
+		return 0.0f;
+	}
+	return val;
+}
