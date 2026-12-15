@@ -248,6 +248,7 @@ The firmware relies on a strict dual-ROM partition layout to support rBoot Over-
 | /status/v2/9999999/[unix time]                      | [open\|close]                                                                                                                                      |
 | /ac_current/v2/9999999/[unix time]                  | [measured 50 Hz AC RMS current, e.g. `0.009 A`] *(requires `CURRENT_SENSE=1`)*                                                                     |
 | /ac_power/v2/9999999/[unix time]                    | [calculated AC power at 230 V nominal, e.g. `2.1 W`] *(requires `CURRENT_SENSE=1`)*                                                                |
+| /ac_current_baseline/v2/9999999/[unix time]         | `current=[0.0017 A]&power=[0.40 W]` calibrated unloaded baseline at startup and daily with random jitter *(requires `CURRENT_SENSE=1`)*          |
 | /ac_current_watchdog/v2/9999999/[unix time]         | `error=zero_current&current=[0.002 A]&power=[0.5 W]&thermo=[0\|1]` on open-load/blown-fuse fault; `error=ok&current=[0.009 A]&power=[2.1 W]&thermo=[0\|1]` on recovery *(requires `CURRENT_SENSE=1`)* |
 | /open_until/v2/9999999/[unix time]                  | [kWh when meter should close]                                                                                                                      |
 | /open_until_delta/v2/9999999/[unix time]            | [kWh when meter should close]                                                                                                                      |
