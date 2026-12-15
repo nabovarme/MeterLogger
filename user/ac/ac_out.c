@@ -17,9 +17,7 @@ ICACHE_FLASH_ATTR
 void ac_out_init() {
 	//Set GPIO14 and GPIO15 to output mode
 	PIN_FUNC_SELECT(PERIPHS_IO_MUX_MTMS_U, FUNC_GPIO14);
-#ifdef THERMO_ON_AC_2
 	PIN_FUNC_SELECT(PERIPHS_IO_MUX_MTDO_U, FUNC_GPIO15);
-#endif
 }
 
 ICACHE_FLASH_ATTR
@@ -231,38 +229,25 @@ void ac_thermo_close() {
 
 ICACHE_FLASH_ATTR
 void ac_thermo_set_deenergized(void) {
-#ifdef THERMO_NO
-	// Normally Open: de-energized means output HIGH
-	gpio_output_set(BIT14, 0, BIT14, 0);
-#ifdef THERMO_ON_AC_2
-	gpio_output_set(BIT15, 0, BIT15, 0);
-#endif
-#else	// THERMO_NC
-	// Normally Closed: de-energized means output LOW
-	gpio_output_set(0, BIT14, BIT14, 0);
-#ifdef THERMO_ON_AC_2
-	gpio_output_set(0, BIT15, BIT15, 0);
-#endif
-#endif
+	// Outputs LOW when de-energized regardless of whether the actuator is NC or NO
+	gpio_output_set(0, BIT14 | BIT15, BIT14 | BIT15, 0);
 }
 
 ICACHE_FLASH_ATTR
 void ac_thermo_restore_state(void) {
 	if (sys_cfg.ac_thermo_state) {
 #ifdef THERMO_NO
-		gpio_output_set(0, BIT14, BIT14, 0);
-#ifdef THERMO_ON_AC_2
-		gpio_output_set(0, BIT15, BIT15, 0);
-#endif
+		gpio_output_set(0, BIT14 | BIT15, BIT14 | BIT15, 0);
 #else
-		gpio_output_set(BIT14, 0, BIT14, 0);
-#ifdef THERMO_ON_AC_2
-		gpio_output_set(BIT15, 0, BIT15, 0);
-#endif
+		gpio_output_set(BIT14 | BIT15, 0, BIT14 | BIT15, 0);
 #endif
 	}
 	else {
-		ac_thermo_set_deenergized();
+#ifdef THERMO_NO
+		gpio_output_set(BIT14 | BIT15, 0, BIT14 | BIT15, 0);
+#else
+		gpio_output_set(0, BIT14 | BIT15, BIT14 | BIT15, 0);
+#endif
 	}
 }
 
@@ -288,4 +273,3 @@ void ac_off() {
 	os_timer_setfn(&ac_out_off_timer, (os_timer_func_t *)ac_out_off_timer_func, NULL);
 	os_timer_arm(&ac_out_off_timer, 0, 0);
 }
-
