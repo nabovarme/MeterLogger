@@ -23,6 +23,7 @@
 #define SQRT2					1.41421356237f
 
 #define AC_MQTT_DISPATCH_DELAY_MS	10
+#define AC_WATCHDOG_GRACE_SEC		10
 
 typedef enum {
 	AC_WATCHDOG_EVT_NONE = 0,
@@ -63,6 +64,7 @@ static bool cal_queue_mqtt_report = false;
 
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
+static uint32_t watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 
 static ac_watchdog_event_t pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 static float pending_watchdog_current_a = 0.0f;
@@ -153,6 +155,7 @@ static void ac_current_start_calibration(bool queue_mqtt_report) {
 	rms_window_count = 0;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
+	watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 
 	// Put thermo outputs into de-energized state via ac_out helpers so baseline is unloaded
@@ -177,6 +180,7 @@ static void ac_current_step_calibration(void) {
 		cal_state = AC_CAL_IDLE;
 		cal_acc = 0.0f;
 		cal_sample_count = 0;
+		watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 
 		ac_thermo_restore_state();
 
@@ -271,6 +275,7 @@ static void ac_current_timer_func(void *arg) {
 
 	if (cal_state == AC_CAL_RUNNING) {
 		ac_current_step_calibration();
+		watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 		return;
 	}
 
@@ -278,6 +283,7 @@ static void ac_current_timer_func(void *arg) {
 	if (seconds_since_cal >= next_recal_interval_sec) {
 		ac_current_start_calibration(true);
 		ac_current_step_calibration();
+		watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 		return;
 	}
 
@@ -289,6 +295,7 @@ static void ac_current_timer_func(void *arg) {
 		rms_window_count = 0;
 		zero_current_count = 0;
 		zero_current_fault_reported = false;
+		watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 		pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 		return;
 	}
@@ -308,19 +315,24 @@ static void ac_current_timer_func(void *arg) {
 
 	avg_a = rms_window_sum / (float)rms_window_count;
 
-	if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
-		zero_current_count++;
-
-		if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
-			pending_watchdog_current_a = avg_a;
-			pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
-		}
+	if (watchdog_grace_sec > 0) {
+		watchdog_grace_sec -= (AC_CURRENT_SAMPLE_INTERVAL_MS / 1000);
 	}
-	else {
-		zero_current_count = 0;
-		if (zero_current_fault_reported) {
-			pending_watchdog_current_a = avg_a;
-			pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
+	else if (rms_window_count >= ADC_RMS_WINDOW_SIZE) {
+		if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+			zero_current_count++;
+
+			if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
+				pending_watchdog_current_a = avg_a;
+				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
+			}
+		}
+		else {
+			zero_current_count = 0;
+			if (zero_current_fault_reported) {
+				pending_watchdog_current_a = avg_a;
+				pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
+			}
 		}
 	}
 
@@ -346,6 +358,7 @@ void ac_current_init(void) {
 	cal_queue_mqtt_report = false;
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
+	watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 	pending_watchdog_current_a = 0.0f;
 

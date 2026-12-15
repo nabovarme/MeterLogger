@@ -1568,7 +1568,7 @@ void mqtt_rpc_ac_current(MQTT_Client *client) {
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
 
-	current_a = ac_current_read_rms();
+	current_a = clamp_positive_float(ac_current_read_rms());
 	tfp_snprintf(cleartext, MQTT_MESSAGE_L, "%.3f A", current_a);
 
 	// encrypt and send
