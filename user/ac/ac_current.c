@@ -9,6 +9,7 @@
 #include "mqtt.h"
 #include "mqtt_rpc.h"
 #include "user_main.h"
+#include "utils.h"
 
 // ACS722LLCTR-05AB-T: 264 mV/A * (10k / (22k + 10k)) = 82.5 mV/A
 // ESP8266 ADC: 1000 mV / 1024 counts = 0.9765625 mV/count
@@ -179,7 +180,7 @@ static void ac_current_step_calibration(void) {
 	cal_sample_count++;
 
 	if (cal_sample_count >= AC_BASELINE_CAL_SAMPLES) {
-		baseline_current_a = cal_acc / (float)AC_BASELINE_CAL_SAMPLES;
+		baseline_current_a = clamp_positive_float(cal_acc / (float)AC_BASELINE_CAL_SAMPLES);
 		seconds_since_cal = 0;
 		next_recal_interval_sec = pick_random_daily_interval_sec();
 		cal_state = AC_CAL_IDLE;
@@ -235,6 +236,7 @@ static void ac_current_mqtt_timer_func(void *arg) {
 
 	if (pending_baseline_report) {
 		pending_baseline_report = false;
+		baseline_current_a = clamp_positive_float(baseline_current_a);
 #ifdef DEBUG
 		os_printf("AC baseline reported via MQTT: %.4f A (%.2f W)\n",
 			baseline_current_a, baseline_current_a * AC_NOMINAL_VOLTAGE_V);

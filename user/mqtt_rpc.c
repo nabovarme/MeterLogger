@@ -1666,7 +1666,6 @@ void mqtt_rpc_ac_current_baseline(MQTT_Client *client, float baseline_a) {
 	char mqtt_topic[MQTT_TOPIC_L];
 	char mqtt_message[MQTT_MESSAGE_L + AES_HMAC_OVERHEAD];
 	int mqtt_message_l;
-	float cur;
 	float pwr;
 
 	if (client == NULL || client->pCon == NULL || client->mqtt_state.work_buffer == NULL) {
@@ -1681,12 +1680,11 @@ void mqtt_rpc_ac_current_baseline(MQTT_Client *client, float baseline_a) {
 	memset(mqtt_message, 0, sizeof(mqtt_message));
 	memset(cleartext, 0, sizeof(cleartext));
 
-	cur = clamp_positive_float(baseline_a);
-	pwr = clamp_positive_float(cur * AC_NOMINAL_VOLTAGE_V);
+	pwr = baseline_a * AC_NOMINAL_VOLTAGE_V;
 
 	tfp_snprintf(cleartext, MQTT_MESSAGE_L,
 				 "current=%.4f A&power=%.2f W",
-				 cur,
+				 baseline_a,
 				 pwr);
 
 	mqtt_message_l = encrypt_aes_hmac_combined(mqtt_message, mqtt_topic, strlen(mqtt_topic), cleartext, strlen(cleartext) + 1);
