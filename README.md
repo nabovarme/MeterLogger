@@ -245,6 +245,8 @@ The firmware relies on a strict dual-ROM partition layout to support rBoot Over-
 | /cron/v2/9999999/[unix time]                        | [number of active cron jobs]                                                                                                                       |
 | /ping/v2/9999999/[unix time]                        |                                                                                                                                                    |
 | /version/v2/9999999/[unix time]                     | [sdk version]-[git version]-[lwip version]-[hardware model]                                                                                        |
+| /open/v2/9999999/[unix time]                        | [open\|close]                                                                                                                                      |
+| /close/v2/9999999/[unix time]                       | [open\|close]                                                                                                                                      |
 | /status/v2/9999999/[unix time]                      | [open\|close]                                                                                                                                      |
 | /ac_current/v2/9999999/[unix time]                  | [measured 50 Hz AC RMS current, e.g. `0.009 A`] *(requires `CURRENT_SENSE=1`)*                                                                     |
 | /ac_power/v2/9999999/[unix time]                    | [calculated AC power at 230 V nominal, e.g. `2.1 W`] *(requires `CURRENT_SENSE=1`)*                                                                |
