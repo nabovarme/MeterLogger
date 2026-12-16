@@ -143,6 +143,37 @@ static float read_compensated_cycle_rms(void) {
 }
 
 ICACHE_FLASH_ATTR
+static float calc_window_median_a(void) {
+	float buf[ADC_RMS_WINDOW_SIZE];
+	uint32_t n = rms_window_count;
+	uint32_t i, j;
+
+	if (n == 0) {
+		return 0.0f;
+	}
+
+	for (i = 0; i < n; i++) {
+		buf[i] = rms_window[i];
+	}
+
+	for (i = 1; i < n; i++) {
+		float key = buf[i];
+		j = i;
+		while (j > 0 && buf[j - 1] > key) {
+			buf[j] = buf[j - 1];
+			j--;
+		}
+		buf[j] = key;
+	}
+
+	if (n % 2 == 1) {
+		return buf[n / 2];
+	}
+
+	return 0.5f * (buf[(n / 2) - 1] + buf[n / 2]);
+}
+
+ICACHE_FLASH_ATTR
 static void ac_current_start_calibration(bool queue_mqtt_report) {
 	if (ota_in_progress) {
 		return;
@@ -282,7 +313,7 @@ static void ac_current_mqtt_timer_func(void *arg) {
 ICACHE_FLASH_ATTR
 static void ac_current_timer_func(void *arg) {
 	float sample_a;
-	float avg_a;
+	float med_a;
 
 	if (ota_in_progress) {
 		if (cal_state == AC_CAL_RUNNING) {
@@ -333,7 +364,7 @@ static void ac_current_timer_func(void *arg) {
 	rms_window_sum += sample_a;
 	rms_window_idx = (rms_window_idx + 1) % ADC_RMS_WINDOW_SIZE;
 
-	avg_a = rms_window_sum / (float)rms_window_count;
+	med_a = calc_window_median_a();
 
 	if (watchdog_grace_sec > 0) {
 		watchdog_grace_sec -= (AC_CURRENT_SAMPLE_INTERVAL_MS / 1000);
@@ -341,8 +372,8 @@ static void ac_current_timer_func(void *arg) {
 	else if (rms_window_count >= ADC_RMS_WINDOW_SIZE) {
 		if (boot_watchdog_report_pending) {
 			boot_watchdog_report_pending = false;
-			pending_watchdog_current_a = avg_a;
-			if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+			pending_watchdog_current_a = med_a;
+			if (med_a < AC_CURRENT_ZERO_THRESHOLD_A) {
 				zero_current_count = AC_CURRENT_WATCHDOG_MAX_COUNT;
 				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
 			}
@@ -351,18 +382,18 @@ static void ac_current_timer_func(void *arg) {
 				pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
 			}
 		}
-		else if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+		else if (med_a < AC_CURRENT_ZERO_THRESHOLD_A) {
 			zero_current_count++;
 
 			if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
-				pending_watchdog_current_a = avg_a;
+				pending_watchdog_current_a = med_a;
 				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
 			}
 		}
-		else if (!zero_current_fault_reported || avg_a >= AC_CURRENT_RECOVERY_THRESHOLD_A) {
+		else if (!zero_current_fault_reported || med_a >= AC_CURRENT_RECOVERY_THRESHOLD_A) {
 			zero_current_count = 0;
 			if (zero_current_fault_reported) {
-				pending_watchdog_current_a = avg_a;
+				pending_watchdog_current_a = med_a;
 				pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
 			}
 		}
