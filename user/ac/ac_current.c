@@ -24,6 +24,7 @@
 #define SQRT2					1.41421356237f
 
 #define AC_MQTT_DISPATCH_DELAY_MS	10
+#define AC_MQTT_RETRY_DELAY_MS		500
 #define AC_WATCHDOG_GRACE_SEC		10
 
 typedef enum {
@@ -68,6 +69,7 @@ static bool cal_queue_mqtt_report = false;
 static uint32_t zero_current_count = 0;
 static bool zero_current_fault_reported = false;
 static uint32_t watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
+static bool boot_watchdog_report_pending = false;
 
 static ac_watchdog_event_t pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 static float pending_watchdog_current_a = 0.0f;
@@ -231,6 +233,10 @@ static void ac_current_mqtt_timer_func(void *arg) {
 	}
 
 	if (mqtt_client.pCon == NULL || mqtt_client.connState != MQTT_DATA) {
+		if (pending_baseline_report || pending_watchdog_event != AC_WATCHDOG_EVT_NONE) {
+			os_timer_disarm(&ac_current_mqtt_timer);
+			os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_RETRY_DELAY_MS, 0);
+		}
 		return;
 	}
 
@@ -265,6 +271,11 @@ static void ac_current_mqtt_timer_func(void *arg) {
 		os_printf("WATCHDOG RECOVERED: Current restored (%.3f A).\n", current_a);
 #endif
 		mqtt_rpc_ac_current_watchdog_recovered(&mqtt_client, current_a);
+	}
+
+	if (pending_baseline_report || pending_watchdog_event != AC_WATCHDOG_EVT_NONE) {
+		os_timer_disarm(&ac_current_mqtt_timer);
+		os_timer_arm(&ac_current_mqtt_timer, AC_MQTT_DISPATCH_DELAY_MS, 0);
 	}
 }
 
@@ -328,7 +339,19 @@ static void ac_current_timer_func(void *arg) {
 		watchdog_grace_sec -= (AC_CURRENT_SAMPLE_INTERVAL_MS / 1000);
 	}
 	else if (rms_window_count >= ADC_RMS_WINDOW_SIZE) {
-		if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+		if (boot_watchdog_report_pending) {
+			boot_watchdog_report_pending = false;
+			pending_watchdog_current_a = avg_a;
+			if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
+				zero_current_count = AC_CURRENT_WATCHDOG_MAX_COUNT;
+				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
+			}
+			else {
+				zero_current_count = 0;
+				pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
+			}
+		}
+		else if (avg_a < AC_CURRENT_ZERO_THRESHOLD_A) {
 			zero_current_count++;
 
 			if (zero_current_count >= AC_CURRENT_WATCHDOG_MAX_COUNT && !zero_current_fault_reported) {
@@ -369,6 +392,7 @@ void ac_current_init(void) {
 	zero_current_count = 0;
 	zero_current_fault_reported = false;
 	watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
+	boot_watchdog_report_pending = true;
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 	pending_watchdog_current_a = 0.0f;
 
@@ -393,6 +417,7 @@ void ac_current_destroy(void) {
 	os_timer_disarm(&ac_current_mqtt_timer);
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 	pending_baseline_report = false;
+	boot_watchdog_report_pending = false;
 }
 
 #endif /* CURRENT_SENSE */
