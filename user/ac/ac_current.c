@@ -42,6 +42,8 @@ typedef enum {
 #define AC_THERMO_ENERGIZED		(sys_cfg.ac_thermo_state)
 #endif
 
+bool ac_cal_in_progress = false;
+
 extern bool ota_in_progress;
 
 static os_timer_t ac_current_timer;
@@ -144,6 +146,7 @@ static void ac_current_start_calibration(bool queue_mqtt_report) {
 	}
 
 	cal_state = AC_CAL_RUNNING;
+	ac_cal_in_progress = true;
 	cal_acc = 0.0f;
 	cal_sample_count = 0;
 	cal_queue_mqtt_report = queue_mqtt_report;
@@ -166,10 +169,12 @@ ICACHE_FLASH_ATTR
 static void ac_current_step_calibration(void) {
 	if (ota_in_progress) {
 		cal_state = AC_CAL_IDLE;
+		ac_cal_in_progress = false;
 		ac_thermo_restore_state();
 		return;
 	}
 
+	ac_thermo_set_deenergized();
 	cal_acc += measure_single_cycle_rms();
 	cal_sample_count++;
 
@@ -178,6 +183,7 @@ static void ac_current_step_calibration(void) {
 		seconds_since_cal = 0;
 		next_recal_interval_sec = pick_random_daily_interval_sec();
 		cal_state = AC_CAL_IDLE;
+		ac_cal_in_progress = false;
 		cal_acc = 0.0f;
 		cal_sample_count = 0;
 		watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
@@ -268,6 +274,7 @@ static void ac_current_timer_func(void *arg) {
 	if (ota_in_progress) {
 		if (cal_state == AC_CAL_RUNNING) {
 			cal_state = AC_CAL_IDLE;
+			ac_cal_in_progress = false;
 			ac_thermo_restore_state();
 		}
 		return;
@@ -353,6 +360,7 @@ void ac_current_init(void) {
 	seconds_since_cal = 0;
 	next_recal_interval_sec = pick_random_daily_interval_sec();
 	cal_state = AC_CAL_IDLE;
+	ac_cal_in_progress = false;
 	cal_acc = 0.0f;
 	cal_sample_count = 0;
 	cal_queue_mqtt_report = false;
@@ -376,6 +384,7 @@ ICACHE_FLASH_ATTR
 void ac_current_destroy(void) {
 	if (cal_state == AC_CAL_RUNNING) {
 		cal_state = AC_CAL_IDLE;
+		ac_cal_in_progress = false;
 		ac_thermo_restore_state();
 	}
 	os_timer_disarm(&ac_current_timer);

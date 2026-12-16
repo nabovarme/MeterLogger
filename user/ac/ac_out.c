@@ -4,6 +4,29 @@
 #include "ac_out.h"
 #include "config.h"
 
+#ifdef CURRENT_SENSE
+#define AC_CAL_DEFER_DELAY_MS	250
+
+extern bool ac_cal_in_progress;
+
+typedef enum {
+	AC_DEFER_NONE = 0,
+	AC_DEFER_THERMO_OPEN,
+	AC_DEFER_THERMO_CLOSE,
+	AC_DEFER_THERMO_PWM,
+	AC_DEFER_TEST,
+	AC_DEFER_MOTOR_OPEN,
+	AC_DEFER_MOTOR_CLOSE,
+	AC_DEFER_OFF
+} ac_defer_action_t;
+
+static os_timer_t ac_cal_defer_timer;
+static ac_defer_action_t pending_defer_action = AC_DEFER_NONE;
+static unsigned int pending_pwm_duty_cycle = 0;
+
+static void ac_defer_timer_func(void *arg);
+#endif
+
 static os_timer_t ac_test_timer;
 static os_timer_t ac_out_off_timer;
 static os_timer_t ac_pwm_timer;
@@ -12,6 +35,61 @@ unsigned int ac_pwm_duty_cycle;
 typedef enum {ON, OFF} ac_pwm_state_t;
 ac_pwm_state_t ac_pwm_state = OFF;
 
+#ifdef CURRENT_SENSE
+ICACHE_FLASH_ATTR
+static void schedule_deferred_action(ac_defer_action_t action, unsigned int duty_cycle) {
+	pending_defer_action = action;
+	if (action == AC_DEFER_THERMO_PWM) {
+		pending_pwm_duty_cycle = duty_cycle;
+	}
+	os_timer_disarm(&ac_cal_defer_timer);
+	os_timer_setfn(&ac_cal_defer_timer, (os_timer_func_t *)ac_defer_timer_func, NULL);
+	os_timer_arm(&ac_cal_defer_timer, AC_CAL_DEFER_DELAY_MS, 0);
+}
+
+ICACHE_FLASH_ATTR
+static void ac_defer_timer_func(void *arg) {
+	ac_defer_action_t action;
+	unsigned int duty;
+
+	if (ac_cal_in_progress) {
+		os_timer_disarm(&ac_cal_defer_timer);
+		os_timer_setfn(&ac_cal_defer_timer, (os_timer_func_t *)ac_defer_timer_func, NULL);
+		os_timer_arm(&ac_cal_defer_timer, AC_CAL_DEFER_DELAY_MS, 0);
+		return;
+	}
+
+	action = pending_defer_action;
+	duty = pending_pwm_duty_cycle;
+	pending_defer_action = AC_DEFER_NONE;
+
+	switch (action) {
+		case AC_DEFER_THERMO_OPEN:
+			ac_thermo_open();
+			break;
+		case AC_DEFER_THERMO_CLOSE:
+			ac_thermo_close();
+			break;
+		case AC_DEFER_THERMO_PWM:
+			ac_thermo_pwm(duty);
+			break;
+		case AC_DEFER_TEST:
+			ac_test();
+			break;
+		case AC_DEFER_MOTOR_OPEN:
+			ac_motor_valve_open();
+			break;
+		case AC_DEFER_MOTOR_CLOSE:
+			ac_motor_valve_close();
+			break;
+		case AC_DEFER_OFF:
+			ac_off();
+			break;
+		default:
+			break;
+	}
+}
+#endif
 
 ICACHE_FLASH_ATTR
 void ac_out_init() {
@@ -68,6 +146,13 @@ ICACHE_FLASH_ATTR void static ac_out_off_timer_func(void *arg) {
 }
 
 ICACHE_FLASH_ATTR void static ac_pwm_timer_func(void *arg) {
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_THERMO_PWM, ac_pwm_duty_cycle);
+		return;
+	}
+#endif
+
 	// do ac 1 pwm
 	if (ac_pwm_state == OFF) {
 		ac_pwm_state = ON;
@@ -111,6 +196,13 @@ ICACHE_FLASH_ATTR void static ac_pwm_timer_func(void *arg) {
 
 ICACHE_FLASH_ATTR
 void ac_test() {
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_TEST, 0);
+		return;
+	}
+#endif
+
 #ifdef DEBUG
 	os_printf("\n\rac test on\n\r");
 #endif
@@ -131,6 +223,13 @@ void ac_test() {
 
 ICACHE_FLASH_ATTR
 void ac_motor_valve_open() {
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_MOTOR_OPEN, 0);
+		return;
+	}
+#endif
+
 #ifdef DEBUG
 	os_printf("\n\rac 1 on\n\r");
 #endif
@@ -150,6 +249,13 @@ void ac_motor_valve_open() {
 
 ICACHE_FLASH_ATTR
 void ac_motor_valve_close() {
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_MOTOR_CLOSE, 0);
+		return;
+	}
+#endif
+
 #ifdef DEBUG
 	os_printf("\n\rac 2 on\n\r");
 #endif
@@ -169,6 +275,18 @@ void ac_motor_valve_close() {
 
 ICACHE_FLASH_ATTR
 void ac_thermo_open() {
+	if (!sys_cfg.ac_thermo_state) {	// only save if state changed
+		sys_cfg.ac_thermo_state = 1;
+		cfg_save_defered();
+	}
+
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_THERMO_OPEN, 0);
+		return;
+	}
+#endif
+
 #ifdef DEBUG
 	os_printf("\n\rac 1 open\n\r");
 #endif
@@ -191,14 +309,22 @@ void ac_thermo_open() {
 	gpio_output_set(BIT15, 0, BIT15, 0);
 #endif
 #endif
-	if (!sys_cfg.ac_thermo_state) {	// only save if state changed
-		sys_cfg.ac_thermo_state = 1;
-		cfg_save_defered();
-	}
 }
 
 ICACHE_FLASH_ATTR
 void ac_thermo_close() {
+	if (sys_cfg.ac_thermo_state) {	// only save if state changed
+		sys_cfg.ac_thermo_state = 0;
+		cfg_save_defered();
+	}
+
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_THERMO_CLOSE, 0);
+		return;
+	}
+#endif
+
 #ifdef DEBUG
 	os_printf("\n\rac 1 close\n\r");
 #endif
@@ -221,10 +347,6 @@ void ac_thermo_close() {
 	gpio_output_set(0, BIT15, BIT15, 0);
 #endif
 #endif
-	if (sys_cfg.ac_thermo_state) {	// only save if state changed
-		sys_cfg.ac_thermo_state = 0;
-		cfg_save_defered();
-	}
 }
 
 ICACHE_FLASH_ATTR
@@ -253,13 +375,21 @@ void ac_thermo_restore_state(void) {
 
 ICACHE_FLASH_ATTR
 void ac_thermo_pwm(unsigned int duty_cycle) {
+	ac_pwm_duty_cycle = duty_cycle;
+
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_THERMO_PWM, duty_cycle);
+		return;
+	}
+#endif
+
 #ifdef DEBUG
 	os_printf("\n\rac 1 pwm\n\r");
 #endif
 #ifdef LED_ON_AC
 	led_stop_pattern();
 #endif
-	ac_pwm_duty_cycle = duty_cycle;
 	os_timer_disarm(&ac_pwm_timer);
 	os_timer_setfn(&ac_pwm_timer, (os_timer_func_t *)ac_pwm_timer_func, NULL);
 	os_timer_arm(&ac_pwm_timer, 0, 0);	// fire now once, ac_pwm_timer start itself
@@ -267,6 +397,13 @@ void ac_thermo_pwm(unsigned int duty_cycle) {
 
 ICACHE_FLASH_ATTR
 void ac_off() {
+#ifdef CURRENT_SENSE
+	if (ac_cal_in_progress) {
+		schedule_deferred_action(AC_DEFER_OFF, 0);
+		return;
+	}
+#endif
+
 	// turn ac output off
 	os_timer_disarm(&ac_test_timer);
 	os_timer_disarm(&ac_out_off_timer);
