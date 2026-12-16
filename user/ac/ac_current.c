@@ -359,7 +359,7 @@ static void ac_current_timer_func(void *arg) {
 				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
 			}
 		}
-		else {
+		else if (!zero_current_fault_reported || avg_a >= AC_CURRENT_RECOVERY_THRESHOLD_A) {
 			zero_current_count = 0;
 			if (zero_current_fault_reported) {
 				pending_watchdog_current_a = avg_a;
