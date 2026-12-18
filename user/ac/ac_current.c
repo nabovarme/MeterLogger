@@ -185,13 +185,12 @@ static void ac_current_start_calibration(bool queue_mqtt_report) {
 	cal_sample_count = 0;
 	cal_queue_mqtt_report = queue_mqtt_report;
 
-	// Reset sliding window and watchdog counters while calibrating
+	// Reset sliding window and count while calibrating, but keep fault state intact
 	memset(rms_window, 0, sizeof(rms_window));
 	rms_window_sum = 0.0f;
 	rms_window_idx = 0;
 	rms_window_count = 0;
 	zero_current_count = 0;
-	zero_current_fault_reported = false;
 	watchdog_grace_sec = AC_WATCHDOG_GRACE_SEC;
 	pending_watchdog_event = AC_WATCHDOG_EVT_NONE;
 
@@ -377,7 +376,7 @@ static void ac_current_timer_func(void *arg) {
 				zero_current_count = AC_CURRENT_WATCHDOG_MAX_COUNT;
 				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
 			}
-			else {
+			else if (!zero_current_fault_reported || med_a >= AC_CURRENT_RECOVERY_THRESHOLD_A) {
 				zero_current_count = 0;
 				pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
 			}

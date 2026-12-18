@@ -10,7 +10,8 @@
 #define AC_NOMINAL_VOLTAGE_V				230.0f
 #define AC_CURRENT_WATCHDOG_MIN_WATT		0.4f	// Tuned for low-wattage load (~0.4 W reference)
 #define AC_CURRENT_ZERO_THRESHOLD_A			(0.6f * (AC_CURRENT_WATCHDOG_MIN_WATT / AC_NOMINAL_VOLTAGE_V)) // ~0.00104 A (~0.24 W)
-#define AC_CURRENT_RECOVERY_THRESHOLD_A		(1.25f * AC_CURRENT_ZERO_THRESHOLD_A) // Hysteresis band to avoid edge flapping (~0.00130 A)
+#define AC_CURRENT_RECOVERY_MIN_WATT		0.55f	// Must exceed ~0.55 W to clear a confirmed zero_current fault
+#define AC_CURRENT_RECOVERY_THRESHOLD_A		(AC_CURRENT_RECOVERY_MIN_WATT / AC_NOMINAL_VOLTAGE_V) // ~0.00239 A (~0.55 W)
 
 #define AC_BASELINE_CAL_SAMPLES				8		// Number of 50 Hz cycles averaged for baseline calibration
 #define AC_BASELINE_DAY_SEC					86400U	// 24 hours in seconds
