@@ -1,3 +1,4 @@
+
 #ifdef CURRENT_SENSE
 
 #include <esp8266.h>
@@ -371,14 +372,14 @@ static void ac_current_timer_func(void *arg) {
 	else if (rms_window_count >= ADC_RMS_WINDOW_SIZE) {
 		if (boot_watchdog_report_pending) {
 			boot_watchdog_report_pending = false;
-			pending_watchdog_current_a = med_a;
+
 			if (med_a < AC_CURRENT_ZERO_THRESHOLD_A) {
 				zero_current_count = AC_CURRENT_WATCHDOG_MAX_COUNT;
+				pending_watchdog_current_a = med_a;
 				pending_watchdog_event = AC_WATCHDOG_EVT_FAULT;
 			}
-			else if (!zero_current_fault_reported || med_a >= AC_CURRENT_RECOVERY_THRESHOLD_A) {
+			else {
 				zero_current_count = 0;
-				pending_watchdog_event = AC_WATCHDOG_EVT_RECOVERED;
 			}
 		}
 		else if (med_a < AC_CURRENT_ZERO_THRESHOLD_A) {
